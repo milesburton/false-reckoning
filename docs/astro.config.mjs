@@ -19,6 +19,7 @@ export default defineConfig({
           items: [
             { label: 'Rules of the voyage', slug: 'reference/voyage' },
             { label: 'The people aboard', slug: 'reference/people' },
+            { label: 'The atlas', slug: 'reference/atlas' },
             { label: 'Credits and sources', slug: 'reference/credits' },
             { label: 'Roadmap', slug: 'reference/roadmap' },
           ],
@@ -27,7 +28,7 @@ export default defineConfig({
           label: 'Decisions',
           items: [
             { label: 'Two positions, one secret', slug: 'decisions/two-positions' },
-            { label: 'A made-up captain in 1491', slug: 'decisions/setting' },
+            { label: 'A made-up captain in the 1490s', slug: 'decisions/setting' },
           ],
         },
       ],

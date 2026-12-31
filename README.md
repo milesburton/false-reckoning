@@ -1,10 +1,11 @@
 # False Reckoning
 
-A short-run sailing game set in 1491. Find land across the Atlantic, and get home to tell of it. The chart shows only where
+A short-run sailing game set in the 1490s. Find land across the Atlantic, and get home to tell of it. The chart shows only where
 you think you are.
 
-**Status:** stage 2 of 7. A whole voyage can be played by hand or watched on automatic, on a flat chart. The crew have
-tempers and wants of their own, and may turn on you. See the [roadmap](docs/src/content/docs/reference/roadmap.md).
+**Status:** stage 3 of 7. A whole voyage can be played by hand or watched on automatic, on a flat chart. The crew have
+tempers and wants of their own, and may turn on you. A chart
+brought home helps the next voyage, mistakes and all; the winds are real monthly averages. See the [roadmap](docs/src/content/docs/reference/roadmap.md).
 
 ```bash
 npm install

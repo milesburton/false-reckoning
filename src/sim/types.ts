@@ -1,6 +1,8 @@
 import type { GoodId } from '../content/goods.ts';
 import type { Skill, Temper, Want } from '../content/people.ts';
 import type { Place, TownId } from '../content/places.ts';
+import type { ShipId } from '../content/ships.ts';
+import type { Charts, WindNote } from './atlas.ts';
 import type { CardId } from './cards.ts';
 import type { Reckoning } from './reckoning.ts';
 
@@ -68,8 +70,12 @@ export interface Sight {
 
 export interface Voyage {
   readonly seed: number;
-  /** Day 0 is 1 August 1491. */
   readonly day: number;
+  /** The date of day 0, in days from 1 January. */
+  readonly leaves: number;
+  readonly ship: ShipId;
+  /** What earlier voyages brought home. */
+  readonly charts: Charts;
   readonly auto: boolean;
   /** Where she really is. Only the simulation may look: see `known.ts`. */
   readonly truth: Place;
@@ -86,6 +92,14 @@ export interface Voyage {
   readonly found?: { readonly at: Place; readonly day: number };
   /** New coast seen, drawn where it was believed to be. */
   readonly coast: readonly Place[];
+  /** The real place of each piece of `coast`. Only the simulation may look. */
+  readonly surveyed: readonly Place[];
+  /** Miles the pilot might have been out, east or west, when the first of it was drawn. */
+  readonly coastDoubt: number;
+  /** The wind of each day at sea, where the pilot thought they were. */
+  readonly winds: readonly Omit<WindNote, 'days'>[];
+  /** The last anybody at home would hear of her. */
+  readonly lastSeen?: { readonly town: TownId; readonly course: number; readonly day: number };
   readonly ended?: { readonly how: Ending; readonly text: string };
   /** Ducats. */
   readonly money: number;

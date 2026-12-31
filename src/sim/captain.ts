@@ -1,6 +1,7 @@
 import { GOOD_IDS, GOODS, type GoodId } from '../content/goods.ts';
 import { SKILLS } from '../content/people.ts';
 import { PLACES, type Place } from '../content/places.ts';
+import { CELL, windsNear } from './atlas.ts';
 import { CARDS, type CardId } from './cards.ts';
 import { priceIn } from './commands.ts';
 import type { Known } from './known.ts';
@@ -11,7 +12,7 @@ import { roomLeft } from './ship.ts';
 import { along, angleBetween, courseTo, milesBetween, shift } from './sphere.ts';
 import { amountOf, goodUntil, isFood, isWater, servings, wholeUnits } from './stores.ts';
 import type { Command, Tale } from './types.ts';
-import { drive } from './winds.ts';
+import { drive, monthOf } from './winds.ts';
 
 /** What sort of captain this is. Tests use a careless one to check that care matters. */
 export interface Habits {
@@ -37,7 +38,7 @@ export const CAREFUL: Habits = {
   days: 100,
   spares: 3,
   turnBack: 48,
-  west: 26,
+  west: 21,
   home: 38,
   mindsWeather: true,
   restDays: 7,
@@ -50,7 +51,7 @@ export const CARELESS: Habits = {
   days: 45,
   spares: 0,
   turnBack: 0,
-  west: 26,
+  west: 21,
   home: undefined,
   mindsWeather: false,
   restDays: 1,
@@ -179,6 +180,33 @@ export const bestCourse = (k: Known, wanted: number, closing = false): number =>
   return choices.reduce((best, course) => (gain(course) > gain(best) ? course : best));
 };
 
+/** The nearest land on charts from earlier voyages, wrongly placed or not. */
+const promised = (k: Known): Place | undefined =>
+  k.charts.land
+    .filter(([lat]) => lat > 8 && lat < 32)
+    .reduce<Place | undefined>(
+      (best, place) =>
+        !best || milesBetween(PLACES.gomera.at, place) < milesBetween(PLACES.gomera.at, best) ? place : best,
+      undefined,
+    );
+
+const SOUTHMOST = 14;
+/** The latitude where the charts show most wind to the west at this season, or a little beyond if it was the edge of what is known. */
+const trades = (k: Known): number | undefined => {
+  const met = windsNear(k.charts.winds, monthOf(k.leaves + k.day)).filter(
+    ({ at }) => at[0] > 8 && at[0] < 30 && at[1] < -24,
+  );
+  const rows = Object.values(Object.groupBy(met, ({ at }) => String(at[0]))).flatMap((notes = []) => {
+    const days = notes.reduce((sum, w) => sum + w.days, 0);
+    const west = -notes.reduce((sum, w) => sum + w.east * w.days, 0) / days;
+    return notes[0] && days >= 5 ? [{ lat: notes[0].at[0], west }] : [];
+  });
+  const best = [...rows].sort((a, b) => b.west - a.west)[0];
+  if (!best) return undefined;
+  const edge = rows.every((row) => row.lat >= best.lat);
+  return Math.max(SOUTHMOST, edge ? best.lat - CELL : best.lat);
+};
+
 const headFor = (
   k: Known,
   habits: Habits,
@@ -195,9 +223,21 @@ const headFor = (
   }
   if (!k.called.includes('gomera'))
     return { course: courseTo(at, PLACES.gomera.at), why: 'To the Canaries for water and fresh food' };
-  return at[0] > habits.west + 1
+  // Go where the wind helps most, by the charts, and only guess without them.
+  const learnt = trades(k);
+  const west = learnt ?? habits.west;
+  return at[0] > west + 1
     ? { course: 225, why: 'South-west, to where the wind blows from behind' }
-    : { course: at[0] < habits.west - 2 ? 285 : 270, why: 'West, until there is land' };
+    : {
+        course: at[0] < west - 2 ? 285 : 270,
+        why: learnt ? 'West, where our charts show a good wind' : 'West, until there is land',
+      };
+};
+
+/** Whether the chart says there is land well within reach of the stores. */
+const nearly = (k: Known): boolean => {
+  const land = promised(k);
+  return land !== undefined && milesBetween(k.reckoning.at, land) / 80 < daysLeft(k) * 0.6;
 };
 
 const restock = (k: Known, habits: Habits): Order => {
@@ -236,7 +276,7 @@ export const captainWith =
     const homeward =
       k.found !== undefined ||
       k.homebound ||
-      (k.called.includes('gomera') && daysLeft(k) < habits.turnBack && !k.ashore);
+      (k.called.includes('gomera') && daysLeft(k) < habits.turnBack && !nearly(k) && !k.ashore);
     if (k.ashore === 'new') return restock(k, habits);
     if (k.ashore) {
       const wants = hiring(k, habits) ?? shopping(k, habits);

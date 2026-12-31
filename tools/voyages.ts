@@ -1,9 +1,13 @@
 /** Sails many voyages with each kind of captain and reports how they went. Usage: node tools/voyages.ts [n] */
+
+import { chartsFrom, EMPTY, remember } from '../src/sim/atlas.ts';
 import { CAREFUL, CARELESS, captainWith, type Habits } from '../src/sim/captain.ts';
 import { doubt } from '../src/sim/reckoning.ts';
-import { offset } from '../src/sim/sphere.ts';
+import { milesBetween, offset } from '../src/sim/sphere.ts';
 import type { Voyage } from '../src/sim/types.ts';
 import { advanceDay, commandShip, createVoyage } from '../src/sim/voyage.ts';
+
+import { monthOf } from '../src/sim/winds.ts';
 
 const n = Number(process.argv[2] ?? 200);
 const KINDS: Readonly<Record<string, Habits>> = {
@@ -57,6 +61,12 @@ for (const [name, habits] of Object.entries(KINDS)) {
       .map(([id, c]) => `${id} ${c.toFixed(1)}`)
       .join(', ')}`,
   );
+  const when = Object.entries(Object.groupBy(ends, (v) => v.ship)).concat(
+    Object.entries(Object.groupBy(ends, (v) => `month ${Math.floor(monthOf(v.leaves)) + 1}`)) as never,
+  );
+  console.log(
+    `  home by start: ${when.map(([k, vs = []]) => `${k} ${Math.round((vs.filter((v) => v.ended?.how === 'home').length / vs.length) * 100)}%`).join(', ')}`,
+  );
   console.log(
     '  stuck:',
     ends
@@ -71,5 +81,24 @@ for (const [name, habits] of Object.entries(KINDS)) {
         return t;
       }, {}),
     ),
+  );
+}
+
+/** Does an atlas help? The same captains, each sailing several voyages with what the last ones brought home. */
+const RUN = 6;
+const runs = Array.from({ length: Math.ceil(n / 4) }, (_, run) => {
+  let atlas = EMPTY;
+  return Array.from({ length: RUN }, (_, i) => {
+    let v = createVoyage(100_000 + run * RUN + i, true, chartsFrom(atlas));
+    while (!v.ended && v.day < 600) v = advanceDay(commandShip(v));
+    atlas = remember(atlas, v);
+    const off = atlas.coast.map((c) => milesBetween(c.square, c.at));
+    return { home: v.ended?.how === 'home', off: off.length > 0 ? mean(off) : undefined, land: off.length };
+  });
+});
+for (let i = 0; i < RUN; i++) {
+  const at = runs.map((run) => run[i] as (typeof runs)[number][number]);
+  console.log(
+    `voyage ${i + 1} of a run: home ${Math.round((at.filter((r) => r.home).length / at.length) * 100)}% | charts wrong by ${mean(at.flatMap((r) => (r.off === undefined ? [] : [r.off])))} miles, ${mean(at.map((r) => r.land))} squares`,
   );
 }

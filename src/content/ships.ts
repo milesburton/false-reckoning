@@ -1,0 +1,37 @@
+/** Ships a backer might offer. Each gives something up. All figures are invented. */
+export const SHIPS = {
+  plain: {
+    name: 'A plain, sound ship',
+    about: 'Nothing special, and nothing wrong with her',
+    hold: 11.5,
+    pace: 1,
+    wear: 1,
+    purse: 310,
+  },
+  roomy: {
+    name: 'A roomy ship',
+    about: 'Holds more, but sails slowly',
+    hold: 12.8,
+    pace: 0.95,
+    wear: 1,
+    purse: 310,
+  },
+  quick: {
+    name: 'A quick, narrow ship',
+    about: 'Sails faster, but holds less',
+    hold: 10.6,
+    pace: 1.08,
+    wear: 1,
+    purse: 310,
+  },
+  old: {
+    name: 'An old, cheap ship',
+    about: 'Leaves you more money, but wears out faster',
+    hold: 11.5,
+    pace: 1,
+    wear: 1.5,
+    purse: 350,
+  },
+} as const;
+export type ShipId = keyof typeof SHIPS;
+export const SHIP_IDS = Object.keys(SHIPS) as readonly ShipId[];

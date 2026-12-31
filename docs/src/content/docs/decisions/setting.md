@@ -1,9 +1,9 @@
 ---
-title: A made-up captain in 1491
+title: A made-up captain in the 1490s
 description: Why the voyage is not Columbus's.
 ---
 
-**Decision.** A fictional captain leaves Palos in August 1491.
+**Decision.** A fictional captain leaves Palos in the 1490s. The month varies and the year is never named, so that a run of voyages does not have to fit real events.
 
 **Why.** A real voyage has a known outcome and real people. An invented one can fail.
 

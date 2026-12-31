@@ -27,4 +27,6 @@ export const SALT = {
   answer: 25,
   birds: 26,
   courage: 27,
+  season: 28,
+  ship: 29,
 } as const;

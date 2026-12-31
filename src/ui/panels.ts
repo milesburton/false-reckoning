@@ -1,11 +1,13 @@
 import { GOOD_IDS, GOODS } from '../content/goods.ts';
 import { SKILLS, TEMPERS, WANTS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
+import { SHIPS } from '../content/ships.ts';
+import { type Charts, cameHome, type Rumour } from '../sim/atlas.ts';
 import { readCard } from '../sim/cards.ts';
 import { priceIn } from '../sim/commands.ts';
 import type { Known } from '../sim/known.ts';
 import { worriesOf } from '../sim/mood.ts';
-import { BERTHS, HANDS, HOLD, milesFor, roomLeft } from '../sim/ship.ts';
+import { BERTHS, HANDS, milesFor, roomLeft } from '../sim/ship.ts';
 import { angleBetween, milesBetween, pointOf, turn } from '../sim/sphere.ts';
 import { amountOf, isFood, isWater, servings, wholeUnits } from '../sim/stores.ts';
 import type { Canvas, Command, Ration, Sailor, Tale } from '../sim/types.ts';
@@ -27,9 +29,35 @@ const MONTHS = [
   'November',
   'December',
 ];
-export const dateText = (day: number): string => {
-  const date = dateOf(day);
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+export const dateText = ({ leaves, day }: Pick<Known, 'leaves' | 'day'>): string => {
+  const date = dateOf(leaves + day);
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+};
+const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+export const rumourText = ({ from, course, month, how }: Rumour): string => {
+  const left = `left ${PLACES[from].name.split(',')[0]} in ${MONTHS[month]}, steering ${pointOf(course)}`;
+  return how === 'overthrown'
+    ? `A ship ${left}. Her crew took her from her captain, and nobody will say where she went`
+    : how === 'given-up'
+      ? `A ship ${left}. Her captain gave up`
+      : `A ship ${left}, and was never seen again`;
+};
+
+/** What the voyages before this one left behind. */
+export const pastText = ({ voyages, returned, land, winds, rumours }: Charts): string => {
+  if (voyages === 0) return '';
+  const drawn = [
+    land.length > 0 ? 'the land they found, where they thought it was' : '',
+    winds.length > 0 ? 'the winds they met' : '',
+  ].filter(Boolean);
+  const chart =
+    drawn.length > 0 ? `Your chart shows ${drawn.join(', and ')}.` : 'No chart has come home yet.';
+  return `<p>${count(voyages, 'voyage')} before this one, and ${returned} came home. ${chart}</p>${
+    rumours.length > 0
+      ? `<details><summary>What is said of the others</summary><ul>${rumours.map((r) => `<li>${escaped(rumourText(r))}.</li>`).join('')}</ul></details>`
+      : ''
+  }`;
 };
 const moodOf = (value: number, poor: number, bad: number): Mood =>
   value < bad ? 'bad' : value < poor ? 'poor' : 'good';
@@ -249,14 +277,16 @@ const shop = (view: Known, can: Can): string =>
   }).join('')}</tbody></table>`;
 
 const ashore = (view: Known, can: Can): string => {
-  const hold = `<p>${view.money} ducats. Room for ${roomLeft(view).toFixed(1)} of ${HOLD} tonnes.</p>`;
+  const hold = `<p>${view.money} ducats. Room for ${roomLeft(view).toFixed(1)} of ${SHIPS[view.ship].hold} tonnes.</p>`;
   const leave = `<h3>Set sail</h3><div class="helm">${button('SW', { type: 'setSail', course: 225 })}${button('W', { type: 'setSail', course: 270 })}${button('NW', { type: 'setSail', course: 315 })}${button('N', { type: 'setSail', course: 0 })}${button('NE', { type: 'setSail', course: 45 })}${button('E', { type: 'setSail', course: 90 })}</div><p><small>${windText(view.wind)}. You can change course at any time, or click the chart.</small></p>`;
   if (view.ashore === 'new')
     return `<h2>An unknown shore</h2><p>People live here. What passes between you is still to be written, from checked sources.</p>
-      <p>Each day ashore brings aboard water and fresh food, and the sick recover.</p>
+      <p>Each day ashore brings aboard water and fresh food, the sick recover, and the boats chart a little more coast.</p>
       <p class="row">${button('Stay a day', { ask: 'rest' }, { className: 'main' })}${button('Throw out old water', { type: 'discard', good: 'water', amount: amountOf(view.stores, 'water') }, { disabled: !can({ type: 'discard', good: 'water', amount: 1 }) })}</p>
       ${hold}${supplies(view)}${condition(view)}${mending(can)}${people(view, can)}${leave}`;
-  return `<h2>${escaped(PLACES[view.ashore as 'palos'].name)}</h2>${hold}${supplies(view)}
+  const { name, about } = SHIPS[view.ship];
+  const fitting = view.called.length === 1 ? `<p><b>${name}.</b> ${about}.</p>${pastText(view.charts)}` : '';
+  return `<h2>${escaped(PLACES[view.ashore as 'palos'].name)}</h2>${fitting}${hold}${supplies(view)}
     <p class="row">${button('Hire and buy as advised', { ask: 'stock' })}${button('Rest a day', { ask: 'rest' })}</p>${quay(view, can)}<h3>Stores</h3>${shop(view, can)}${condition(view)}${mending(can)}${people(view, can)}${leave}`;
 };
 
@@ -274,9 +304,9 @@ export interface Clock {
 }
 export const bar = (view: Known, name: string, { speed, running, asking }: Clock): string => {
   const controls = asking
-    ? `<span>Leave this voyage?</span>${button('Start again', { ask: 'confirm-new' })}${button('Keep sailing', { ask: 'cancel-new' })}`
+    ? `<span>Leave this voyage?</span>${button('Start again', { ask: 'confirm-new' })}${view.charts.voyages > 0 ? button('Start again without charts', { ask: 'forget' }) : ''}${button('Keep sailing', { ask: 'cancel-new' })}`
     : `${view.ended || ((view.card || view.ashore) && !view.auto) ? '' : running ? button('Pause', { ask: 'pause' }) : button('Sail on', { ask: 'go' }, { className: 'main' })}${[1, 3, 10].map((to) => button(`×${to}`, { ask: 'speed', to }, { pressed: to === speed })).join('')}${button('Automatic', { type: 'setAuto', on: !view.auto }, { pressed: view.auto })}${button('New voyage', { ask: 'new' })}`;
-  return `<h1>${escaped(name)}</h1><p><b>${dateText(view.day)}</b> · day ${view.day} · <span>${escaped(placeText(view))}</span></p><div class="row">${controls}</div>`;
+  return `<h1>${escaped(name)}</h1><p><b>${dateText(view)}</b> · day ${view.day} · <span>${escaped(placeText(view))}</span></p><div class="row">${controls}</div>`;
 };
 
 export const logList = (view: Known): string =>
@@ -302,13 +332,26 @@ export const cardText = (view: Known): string => {
 export const resultText = (news: string): string =>
   `<p class="result">${escaped(news)}.</p><p class="row">${button('Carry on', { ask: 'carry-on' }, { className: 'main' })}</p>`;
 
-export const welcome = (): string => `<h2>It is August 1491</h2>
+export const welcome = (charts: Charts): string => `<h2>It is the 1490s</h2>
   <p>Some say there is land across the western ocean. Find it, then get home to tell of it.</p>
   <ul><li>The chart shows where you <b>think</b> you are. The blue smudge is how wrong that may be.</li>
   <li>The stars tell you how far north you are. Nothing tells you how far west.</li>
   <li>The wind that takes you out may not bring you back.</li>
+  <li>Bring your chart home and the next captain has it, mistakes and all. If you are lost, so is the chart.</li>
   <li>Your crew must believe in you. The further they go, the harder that is.</li></ul>
+  ${pastText(charts)}
   <p class="row">${button('I will be captain', { ask: 'captain' }, { className: 'main' })}${button('Watch an automatic captain', { ask: 'watch' })}</p>`;
+
+/** What the next captain will have because of this voyage. */
+const legacy = (view: Known): string => {
+  if (!cameHome({ ended: view.ended }))
+    return 'Your chart was lost with you. The next captain has only a rumour.';
+  const kept = [
+    view.coast.length > 0 ? 'the coast you drew, mistakes and all' : '',
+    view.winds.length > 0 ? `the winds of ${count(view.winds.length, 'day')} at sea` : '',
+  ].filter(Boolean);
+  return `Your chart is kept: ${kept.join(', and ')}.`;
+};
 
 export const ending = (view: Known, wrong: number | undefined): string => {
   const lost = Object.entries(view.deaths).map(
@@ -317,5 +360,6 @@ export const ending = (view: Known, wrong: number | undefined): string => {
   return `<h2>${escaped(view.ended?.text ?? '')}</h2>
     <p>Day ${view.day}. ${view.found ? `You reached land on day ${view.found.day}.` : 'You never found land.'} ${view.crew.length} people left.${lost.length > 0 ? ` Deaths: ${lost.join(', ')}.` : ''}</p>
     ${wrong === undefined ? '' : `<p>The red line is where you really went. The dotted line is where you thought you were. At worst you were ${round(wrong, 10)} miles out.</p>`}
+    <p>${legacy(view)}</p>
     <p class="row">${button('Sail again', { ask: 'confirm-new' }, { className: 'main' })}</p>`;
 };

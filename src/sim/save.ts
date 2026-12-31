@@ -1,11 +1,13 @@
 import { GOODS } from '../content/goods.ts';
 import { SKILLS, TEMPERS, WANTS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
+import { SHIPS } from '../content/ships.ts';
+import type { Atlas } from './atlas.ts';
 import { CARDS } from './cards.ts';
 import { TALES } from './mood.ts';
 import type { Voyage } from './types.ts';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 type Loose = Readonly<Record<string, unknown>>;
 const isRecord = (value: unknown): value is Loose =>
@@ -25,12 +27,27 @@ const isSailor = (s: unknown): boolean =>
   Object.hasOwn(TEMPERS, String(s.temper)) &&
   Object.hasOwn(WANTS, String(s.want));
 
+const isRecordOfPast = (value: unknown): value is Loose =>
+  isRecord(value) &&
+  numbers(value, 'voyages', 'returned') &&
+  Array.isArray(value.winds) &&
+  value.winds.every((w) => numbers(w, 'month', 'east', 'north', 'days') && isPlace((w as Loose).at)) &&
+  Array.isArray(value.rumours) &&
+  value.rumours.every((r) => numbers(r, 'course', 'month') && isTown((r as Loose).from));
+const isCharts = (value: unknown): boolean => isRecordOfPast(value) && isPlaces(value.land);
+const isAtlas = (value: unknown): value is Atlas =>
+  isRecordOfPast(value) &&
+  Array.isArray(value.coast) &&
+  value.coast.every((c) => numbers(c, 'weight') && isPlace((c as Loose).square) && isPlace((c as Loose).at));
+
 const isVoyage = (value: unknown): value is Voyage =>
   isRecord(value) &&
   numbers(
     value,
     'seed',
     'day',
+    'leaves',
+    'coastDoubt',
     'course',
     'money',
     'hull',
@@ -44,6 +61,11 @@ const isVoyage = (value: unknown): value is Voyage =>
   isPlaces(value.trueTrack) &&
   isPlaces(value.track) &&
   isPlaces(value.coast) &&
+  isPlaces(value.surveyed) &&
+  Array.isArray(value.winds) &&
+  value.winds.every((w) => numbers(w, 'month', 'east', 'north') && isPlace((w as Loose).at)) &&
+  Object.hasOwn(SHIPS, String(value.ship)) &&
+  isCharts(value.charts) &&
   isRecord(value.reckoning) &&
   isPlace(value.reckoning.at) &&
   numbers(value.reckoning.north, 'miles', 'days', 'start') &&
@@ -70,16 +92,22 @@ const isVoyage = (value: unknown): value is Voyage =>
   Array.isArray(value.log) &&
   isRecord(value.deaths);
 
+const ATLAS_VERSION = 1;
 export const serialise = (voyage: Voyage): string => JSON.stringify({ version: SAVE_VERSION, voyage });
+export const serialiseAtlas = (atlas: Atlas): string => JSON.stringify({ version: ATLAS_VERSION, atlas });
 
-/** The saved voyage, or nothing if the text is damaged or from another version of the game. */
-export const deserialise = (text: string): Voyage | undefined => {
+const opened = <T>(text: string, version: number, key: string, is: (value: unknown) => value is T) => {
   try {
     const saved: unknown = JSON.parse(text);
-    return isRecord(saved) && saved.version === SAVE_VERSION && isVoyage(saved.voyage)
-      ? saved.voyage
-      : undefined;
+    if (!isRecord(saved) || saved.version !== version) return undefined;
+    const value = saved[key];
+    return is(value) ? value : undefined;
   } catch {
     return undefined;
   }
 };
+/** What was saved, or nothing if the text is damaged or from another version of the game. */
+export const deserialise = (text: string): Voyage | undefined =>
+  opened(text, SAVE_VERSION, 'voyage', isVoyage);
+export const deserialiseAtlas = (text: string): Atlas | undefined =>
+  opened(text, ATLAS_VERSION, 'atlas', isAtlas);

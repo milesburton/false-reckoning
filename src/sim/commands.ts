@@ -175,7 +175,10 @@ export const attempt = (voyage: Voyage, command: Command): Outcome => {
         ashore === 'new'
           ? left
           : { ...left, sight: { shore: ashore === 'palos' ? 'home' : 'old', bearings: [], town: ashore } };
-      return { voyage: withLog({ ...afloat, course }, `Set sail, steering ${pointOf(course)}`, why) };
+      const lastSeen = ashore === 'new' ? {} : { lastSeen: { town: ashore, course, day: voyage.day } };
+      return {
+        voyage: withLog({ ...afloat, ...lastSeen, course }, `Set sail, steering ${pointOf(course)}`, why),
+      };
     }
     case 'land':
       return goAshore(voyage, why);

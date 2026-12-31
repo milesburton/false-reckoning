@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "repository": "github:milesburton/false-reckoning",
-  "description": "A short-run sailing game set in 1491: find land across the Atlantic, and get home",
+  "description": "A short-run sailing game set in the 1490s: find land across the Atlantic, and get home",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -21,7 +21,7 @@
     "coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test",
-    "assets": "node tools/fetch-chart.ts",
+    "assets": "node tools/fetch-chart.ts && node tools/fetch-winds.ts",
     "prepare": "husky"
   },
   "devDependencies": {

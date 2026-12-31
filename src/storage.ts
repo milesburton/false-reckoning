@@ -1,24 +1,32 @@
-import { deserialise, serialise } from './sim/save.ts';
+import type { Atlas } from './sim/atlas.ts';
+import { deserialise, deserialiseAtlas, serialise, serialiseAtlas } from './sim/save.ts';
 import type { Voyage } from './sim/types.ts';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const KEY = 'false-reckoning-voyage';
+const VOYAGE = 'false-reckoning-voyage';
+const ATLAS = 'false-reckoning-atlas';
 
-/** Keeps the voyage in the browser. Storage can be full or blocked, so nothing here throws. */
-export const createSaves = (store: () => Store) => ({
-  load: (): Voyage | undefined => {
+/** Keeps the voyage and the atlas in the browser. Storage can be full or blocked, so nothing here throws. */
+export const createSaves = (store: () => Store) => {
+  const read = (key: string): string => {
     try {
-      return deserialise(store().getItem(KEY) ?? '');
+      return store().getItem(key) ?? '';
     } catch {
-      return undefined;
+      return '';
     }
-  },
-  save: (voyage: Voyage): boolean => {
+  };
+  const write = (key: string, text: string): boolean => {
     try {
-      store().setItem(KEY, serialise(voyage));
+      store().setItem(key, text);
       return true;
     } catch {
       return false;
     }
-  },
-});
+  };
+  return {
+    load: (): Voyage | undefined => deserialise(read(VOYAGE)),
+    save: (voyage: Voyage): boolean => write(VOYAGE, serialise(voyage)),
+    loadAtlas: (): Atlas | undefined => deserialiseAtlas(read(ATLAS)),
+    saveAtlas: (atlas: Atlas): boolean => write(ATLAS, serialiseAtlas(atlas)),
+  };
+};

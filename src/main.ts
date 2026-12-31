@@ -1,6 +1,7 @@
 import './style.css';
 import { APP_NAME } from './config.ts';
 import { PLACES, type Place } from './content/places.ts';
+import { type Atlas, chartsFrom, EMPTY, remember } from './sim/atlas.ts';
 import { nextOrder } from './sim/captain.ts';
 import { attempt } from './sim/commands.ts';
 import { known, revealed } from './sim/known.ts';
@@ -38,8 +39,11 @@ const freshSeed = () => asked || Math.floor(Math.random() * 1e9);
 const saves = createSaves(() => localStorage);
 const saved = asked ? undefined : saves.load();
 
+const kept = (asked ? undefined : saves.loadAtlas()) ?? EMPTY;
+
 const page = {
-  voyage: saved ?? createVoyage(freshSeed()),
+  atlas: kept as Atlas,
+  voyage: saved ?? createVoyage(freshSeed(), false, chartsFrom(kept)),
   started: saved !== undefined,
   running: false,
   asking: false,
@@ -54,7 +58,12 @@ const page = {
   dirty: true,
 };
 
+const keep = (atlas: Atlas): void => {
+  page.atlas = atlas;
+  if (!asked) saves.saveAtlas(atlas);
+};
 const change = (voyage: Voyage): void => {
+  if (voyage.ended && !page.voyage.ended) keep(remember(page.atlas, voyage));
   page.voyage = voyage;
   page.dirty = true;
   if (!asked) saves.save(voyage);
@@ -68,7 +77,7 @@ const order = (command: Command): void => {
   change(outcome.voyage);
 };
 const begin = (auto: boolean): void => {
-  change({ ...createVoyage(freshSeed(), auto) });
+  change(createVoyage(freshSeed(), auto, chartsFrom(page.atlas)));
   Object.assign(page, {
     started: true,
     asking: false,
@@ -128,6 +137,10 @@ const ask = (request: Ask): void => {
     case 'new':
     case 'cancel-new':
       page.asking = request.ask === 'new';
+      return;
+    case 'forget':
+      keep(EMPTY);
+      begin(page.voyage.auto);
       return;
     case 'confirm-new':
       begin(page.voyage.auto);
@@ -204,7 +217,7 @@ const draw = (): void => {
     0,
   );
   const says = !started
-    ? welcome()
+    ? welcome(voyage.charts)
     : voyage.ended
       ? ending(view, worst)
       : page.news && !voyage.auto
@@ -225,6 +238,7 @@ const draw = (): void => {
     [
       ...voyage.track,
       ...voyage.coast,
+      ...voyage.charts.land,
       ...(truth ?? []),
       PLACES.gomera.at,
       shift(view.reckoning.at, 0, -2 * view.doubt.east),
@@ -238,6 +252,7 @@ const draw = (): void => {
     ended: voyage.ended?.how ?? '',
     card: voyage.card?.id ?? '',
     found: voyage.found ? 'yes' : '',
+    voyages: String(page.atlas.voyages),
   });
 };
 

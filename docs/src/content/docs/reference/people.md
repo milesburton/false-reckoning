@@ -69,12 +69,16 @@ From `node tools/voyages.ts 500`:
 
 | Captain | Get home with news | Turned back | Overthrown | Lost |
 | --- | --- | --- | --- | --- |
-| Careful, tells them a quarter less | 59% | 20% | 19% | 2% |
-| Careful, tells the truth | 56% | 22% | 20% | 2% |
-| Careful, tells them half | 52% | 27% | 19% | 2% |
-| Leaves with fewer stores | 44% | 10% | 43% | 3% |
-| Answers cards by chance | 20% | 30% | 49% | 1% |
-| Steers straight for home | 1% | 1% | 95% | 3% |
-| Careless | 0% | 0% | 99% | 1% |
+| Careful, tells them a quarter less | 52% | 31% | 16% | 1% |
+| Careful, tells the truth | 51% | 30% | 18% | 1% |
+| Careful, tells them half | 45% | 36% | 18% | 2% |
+| Leaves with fewer stores | 49% | 16% | 33% | 2% |
+| Never thinks before answering | 37% | 51% | 11% | 1% |
+| Steers straight for home | 31% | 17% | 47% | 6% |
+| Answers cards by chance | 19% | 34% | 46% | 0% |
+| Careless | 0% | 3% | 94% | 3% |
 
-The gaps between the three ways of counting are small enough to be partly luck.
+These are first voyages, with no charts. The gaps between the top few captains are small enough to be partly luck. Rows may not
+add up to 100 because of rounding.
+
+Leaving between May and August went best, and March, April, September and October worst.

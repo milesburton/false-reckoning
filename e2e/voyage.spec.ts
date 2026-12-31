@@ -16,6 +16,12 @@ test('an automatic captain finds land and gets home', async ({ page }) => {
   await page.waitForSelector('body[data-found="yes"]', { timeout: 60_000 });
   await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
   await expect(page.locator('#card')).toContainText('where you really went');
+  await expect(page.locator('#card')).toContainText('Your chart is kept');
+  await press(page, 'Sail again');
+  await press(page, 'Pause');
+  await press(page, 'New voyage');
+  await press(page, 'Start again');
+  await expect(page.locator('#panel')).toContainText('Your chart shows the land they found');
   expect(errors).toEqual([]);
 });
 
@@ -24,6 +30,10 @@ test('a voyage by hand: buy, sail, steer, and carry on after a reload', async ({
   await press(page, 'I will be captain');
   await press(page, 'Hire and buy as advised');
   await expect(page.locator('#panel')).toContainText(/1\d people/);
+  await page.getByText('Who they are').click();
+  await press(page, '×3');
+  await press(page, '×1');
+  await expect(page.locator('#panel details', { hasText: 'Who they are' })).not.toHaveAttribute('open');
   await press(page, 'SW');
   await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(0);
   if (await page.getByRole('button', { name: 'Pause' }).isVisible()) await press(page, 'Pause');

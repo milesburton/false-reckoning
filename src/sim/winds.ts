@@ -1,4 +1,5 @@
 import type { Place } from '../content/places.ts';
+import records from '../content/winds.json' with { type: 'json' };
 import { clamp, hash, noise, smoothstep } from './random.ts';
 import { SALT } from './salts.ts';
 import { angleBetween, turn } from './sphere.ts';
@@ -11,58 +12,67 @@ export interface Wind {
   readonly kind: 'calm' | 'fair' | 'storm';
 }
 
-const START = Date.UTC(1491, 7, 1);
-export const dateOf = (day: number): Date => new Date(START + day * 86_400_000);
+/** Dates are counted from 1 January. The game never names the year. */
+const START = Date.UTC(1491, 0, 1);
+export const dateOf = (date: number): Date => new Date(START + date * 86_400_000);
 /** 0 is January, with fractions for the days. */
-const monthOf = (day: number): number => {
-  const date = dateOf(day);
-  return date.getUTCMonth() + (date.getUTCDate() - 1) / 31;
+export const monthOf = (date: number): number => {
+  const now = dateOf(date);
+  return now.getUTCMonth() + (now.getUTCDate() - 1) / 31;
 };
 
-/** East and north parts of a wind of some strength from a direction. */
-const blowing = (from: number, strength: number): readonly [number, number] => {
-  const way = ((from + 180) * Math.PI) / 180;
-  return [Math.sin(way) * strength, Math.cos(way) * strength];
-};
+/** Metres a second that count as a gale. */
+const GALE = 10;
+const { west, south, step, wide, high, winds } = records;
+const recorded = (month: number, row: number, col: number, part: number): number =>
+  (winds[(((month * high + row) * wide + col) * 3 + part) as number] as number) / 10 / GALE;
 
-/** The great wind belts of the Atlantic, much simplified. They move north in summer. Real records replace them in stage 3. */
-export const beltAt = ([lat, lon]: Place, month: number): readonly [number, number] => {
-  // 1 at the start of September, -1 at the start of March.
-  const season = Math.cos(((month - 8) / 12) * 2 * Math.PI);
-  const calms = 6 + 3 * season;
-  const [top, west] = [29 + 2 * season, 35 + 2 * season];
-  const trade = smoothstep(calms, calms + 6, lat) * (1 - smoothstep(top - 3, top + 3, lat));
-  const westerly = smoothstep(west - 3, west + 4, lat);
-  const southern = 1 - smoothstep(calms - 8, calms - 1, lat);
-  const iberian = smoothstep(-24, -14, lon) * smoothstep(27, 31, lat) * (1 - smoothstep(41, 45, lat));
-  const winter = 0.12 * (1 - season);
-  const parts = [
-    [blowing(60, 0.68), trade],
-    [blowing(255, 0.6 + winter), westerly * (1 - 0.75 * iberian)],
-    [blowing(130, 0.62), southern],
-    [blowing(15, 0.5), iberian * (0.75 + 0.25 * season)],
-  ] as const;
-  return [
-    parts.reduce((sum, [wind, share]) => sum + wind[0] * share, 0),
-    parts.reduce((sum, [wind, share]) => sum + wind[1] * share, 0),
-  ];
+/** What the records say for a place and time of year: the average wind to the east and north, and its usual strength. */
+export const climateAt = ([lat, lon]: Place, month: number): readonly [number, number, number] => {
+  const [y, x] = [clamp((lat - south) / step, 0, high - 1.001), clamp((lon - west) / step, 0, wide - 1.001)];
+  // Each month's figure stands for the middle of that month.
+  const m = (month + 11.5) % 12;
+  const [row, col, now] = [Math.floor(y), Math.floor(x), Math.floor(m)];
+  const between = (part: number): number =>
+    [0, 1].reduce(
+      (sum, dm) =>
+        sum +
+        [0, 1].reduce(
+          (rows, dr) =>
+            rows +
+            [0, 1].reduce(
+              (cols, dc) =>
+                cols +
+                recorded((now + dm) % 12, row + dr, col + dc, part) *
+                  Math.abs(1 - dm - (m - now)) *
+                  Math.abs(1 - dr - (y - row)) *
+                  Math.abs(1 - dc - (x - col)),
+              0,
+            ),
+          0,
+        ),
+      0,
+    );
+  return [between(0), between(1), between(2)];
 };
 
 /** Today's wind at a place. Weather lasts a few days before it changes. */
-export const windAt = (seed: number, day: number, at: Place): Wind => {
-  const belt = beltAt(at, monthOf(day));
-  const gust = (salt: number, row: number) => noise(seed + salt * 7919, day / 3, row + 0.5) - 0.5;
-  const east = belt[0] + gust(SALT.windTurn, 0) * 0.75;
-  const north = belt[1] + gust(SALT.windTurn, 3) * 0.75;
-  const strength = clamp(Math.hypot(east, north) + gust(SALT.windSpeed, 0) * 0.3, 0.04, 0.95);
-  const rough = Math.abs(at[0]) > 33 ? 0.075 : 0.025;
-  const storm = strength > 0.45 && hash(seed, day, SALT.storm) < rough;
+export const windAt = (seed: number, date: number, at: Place): Wind => {
+  const [meanEast, meanNorth, usual] = climateAt(at, monthOf(date));
+  // Where the usual strength is well above the average, the wind often changes its mind.
+  const fickle = Math.sqrt(Math.max(0, usual ** 2 - meanEast ** 2 - meanNorth ** 2));
+  const gust = (salt: number, row: number) => noise(seed + salt * 7919, date / 3, row + 0.5) - 0.5;
+  const east = meanEast + gust(SALT.windTurn, 0) * fickle * GUST;
+  const north = meanNorth + gust(SALT.windTurn, 3) * fickle * GUST;
+  const strength = clamp(Math.hypot(east, north) + gust(SALT.windSpeed, 0) * 0.2, 0.04, 0.95);
+  const storm = strength > 0.45 && hash(seed, date, SALT.storm) < (Math.abs(at[0]) > 33 ? 0.075 : 0.025);
   return {
     from: turn((Math.atan2(east, north) * 180) / Math.PI + 180),
     strength: storm ? 1 : strength,
     kind: storm ? 'storm' : strength < 0.14 ? 'calm' : 'fair',
   };
 };
+const GUST = 3;
 
 /** Miles north and east the sea itself carries a ship in a day. Nobody aboard can feel it. */
 export const currentAt = ([lat, lon]: Place): readonly [number, number] => {

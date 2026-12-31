@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { PLACES } from '../src/content/places.ts';
+import { SHIPS } from '../src/content/ships.ts';
 import { CARELESS, captainWith } from '../src/sim/captain.ts';
 import { attempt } from '../src/sim/commands.ts';
 import { known, revealed } from '../src/sim/known.ts';
 import { isHome, isLand, isNew } from '../src/sim/land.ts';
 import { certain, doubt, reckon, takeSight } from '../src/sim/reckoning.ts';
 import { deserialise, serialise } from '../src/sim/save.ts';
-import { HOLD } from '../src/sim/ship.ts';
 import { courseTo, milesBetween, offset, shift, turn } from '../src/sim/sphere.ts';
 import { weight } from '../src/sim/stores.ts';
 import type { Command, Voyage } from '../src/sim/types.ts';
 import { advanceDay, type Captain, commandShip, createVoyage, playDay } from '../src/sim/voyage.ts';
-import { beltAt, drive, windAt } from '../src/sim/winds.ts';
+import { climateAt, drive, windAt } from '../src/sim/winds.ts';
 
 const must = (voyage: Voyage, command: Command): Voyage => {
   const outcome = attempt(voyage, command);
@@ -76,8 +76,20 @@ describe('the map', () => {
 
 describe('wind', () => {
   it('blows west in the south and east in the north', () => {
-    expect(beltAt([20, -40], 8)[0]).toBeLessThan(-0.3);
-    expect(beltAt([42, -40], 8)[0]).toBeGreaterThan(0.3);
+    for (const month of [1, 4, 7, 10]) {
+      expect(climateAt([18, -40], month)[0]).toBeLessThan(-0.3);
+      expect(climateAt([42, -40], month)[0]).toBeGreaterThan(0.1);
+    }
+  });
+  it('changes smoothly from month to month and place to place', () => {
+    for (let month = 0; month < 12; month += 0.1)
+      for (let lat = 5; lat < 50; lat += 1) {
+        const [now, later] = [
+          climateAt([lat, -40], month),
+          climateAt([lat + 0.1, -40.1], (month + 0.1) % 12),
+        ];
+        for (const [i, n] of now.entries()) expect(Math.abs(n - (later[i] as number))).toBeLessThan(0.06);
+      }
   });
   it('will not let a ship sail into it', () => {
     const wind = { from: 60, strength: 0.6, kind: 'fair' } as const;
@@ -170,8 +182,8 @@ describe('whole voyages', () => {
       '',
       '{}',
       'null',
-      '{"version":2,"voyage":{}}',
-      serialise(createVoyage(1)).replace('"version":2', '"version":99'),
+      '{"version":3,"voyage":{}}',
+      serialise(createVoyage(1)).replace('"version":3', '"version":99'),
     ])
       expect(deserialise(text)).toBeUndefined();
   });
@@ -182,7 +194,7 @@ describe('whole voyages', () => {
       while (!voyage.ended && voyage.day < 600) {
         voyage = playDay(voyage);
         expect(isLand(voyage.truth)).toBe(false);
-        expect(weight(voyage.stores)).toBeLessThanOrEqual(HOLD + 1e-6);
+        expect(weight(voyage.stores)).toBeLessThanOrEqual(SHIPS[voyage.ship].hold + 1e-6);
         const [north, east] = offset(voyage.truth, voyage.reckoning.at);
         const d = doubt(voyage.reckoning);
         asked++;

@@ -11,6 +11,7 @@ export type Ask =
         | 'stock'
         | 'new'
         | 'confirm-new'
+        | 'forget'
         | 'cancel-new'
         | 'captain'
         | 'watch'
@@ -51,9 +52,12 @@ export const meter = (label: string, value: number, text: string, mood: Mood): s
 
 /** Changes a page to match new HTML while keeping the elements that stay, so focus and presses survive. */
 export const morph = (from: Element, to: Element): void => {
-  for (const { name } of [...from.attributes]) if (!to.hasAttribute(name)) from.removeAttribute(name);
+  // Whether a list is folded away is the reader's choice.
+  const theirs = (name: string) => name === 'open' && from.tagName === 'DETAILS';
+  for (const { name } of [...from.attributes])
+    if (!to.hasAttribute(name) && !theirs(name)) from.removeAttribute(name);
   for (const { name, value } of [...to.attributes])
-    if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+    if (from.getAttribute(name) !== value && !theirs(name)) from.setAttribute(name, value);
   const wanted = [...to.childNodes];
   wanted.forEach((node, i) => {
     const old = from.childNodes[i];

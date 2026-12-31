@@ -18,12 +18,17 @@ The simulation keeps two positions: the real one and the pilot's.
 
 Over 500 automatic voyages the ship was inside the smudge 94% of the time.
 
-New coast is drawn where the pilot believed it was, mistakes included.
+New coast is drawn where the pilot believed it was, mistakes included. Each day ashore the boats draw a little more. If the ship comes home it is kept in [the atlas](../atlas/).
 
 ## Wind
 
-The belts are a simplified picture of the real ones: calms near the equator, a north-easterly trade wind, light airs around
-30° north, and westerlies beyond. They shift with the seasons. Real monthly records are planned for stage 3.
+The winds are real monthly averages from NOAA, 1995 to 2004, at points three degrees apart: see [credits](../credits/). They are
+modern winds, because nobody measured the ocean in the 1490s.
+
+The records hold the average wind and its usual strength. Where those differ a lot, the wind there is changeable, so the game
+makes it swing more from day to day. The daily weather itself is made up. Winds last a few days before they change.
+
+Ten metres a second counts as a gale. Storms are likelier in strong winds and beyond 33° north.
 
 She cannot sail within 50 degrees of the wind.
 

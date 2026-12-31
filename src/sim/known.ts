@@ -8,16 +8,16 @@ import { type Wind, windAt } from './winds.ts';
  * What the people aboard can know. The screens and the automatic captain get only this, so neither can use the ship's
  * real position. The seed is left out too, since everything hidden could be worked out from it.
  */
-export type Known = Omit<Voyage, 'truth' | 'trueTrack' | 'seed'> & {
+export type Known = Omit<Voyage, 'truth' | 'trueTrack' | 'surveyed' | 'seed'> & {
   readonly wind: Wind;
   /** People who would sign on here. */
   readonly quay: readonly Sailor[];
   readonly doubt: { readonly north: number; readonly east: number };
 };
 
-export const known = ({ truth, trueTrack: _, seed, ...rest }: Voyage): Known => ({
+export const known = ({ truth, trueTrack: _, surveyed: __, seed, ...rest }: Voyage): Known => ({
   ...rest,
-  wind: windAt(seed, rest.day, truth),
+  wind: windAt(seed, rest.leaves + rest.day, truth),
   quay: rest.ashore && rest.ashore !== 'new' ? onTheQuay(seed, rest.ashore, rest.signed) : [],
   doubt: doubt(rest.reckoning),
 });

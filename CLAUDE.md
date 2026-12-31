@@ -1,11 +1,11 @@
 # False Reckoning
 
-A short-run sailing game: find America from Spain in 1491 and get home. Vite and TypeScript, no server; Three.js arrives with
+A short-run sailing game: find America from Spain in the 1490s and get home. Vite and TypeScript, no server; Three.js arrives with
 the globe in stage 4. Docs (Starlight) in `docs/`. The name is a working title, read from `src/config.ts`.
 
 - `npm run check` before every commit; conventional commits.
 - `src/sim/` is pure: no DOM, `Math.random` or mutation of state. Randomness is `hash(seed, day, id, salt)` with its own salt.
-- The real position never leaves `src/sim/`. Screens and captains get `known(voyage)` only.
+- The real position never leaves `src/sim/`, nor does the true place of charted coast (`Atlas.coast`). Screens and captains get `known(voyage)` only.
 - Everything that changes a voyage is a `Command`. The automatic captain gets no special powers.
 - Look at screenshots after changing anything visible (`node tools/shots.ts`).
 - Every historical claim needs a source, checked and recorded. Never write history from memory.

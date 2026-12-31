@@ -83,9 +83,9 @@ export const landAhead = (at: Place): number | undefined => {
 };
 
 /** Middles of the squares of land near a place, for drawing a coast as it is found. */
-export const landNear = ([lat, lon]: Place): readonly Place[] => {
+export const landNear = ([lat, lon]: Place, squares = 4): readonly Place[] => {
   const [row, col] = [Math.floor(lat * CELLS), Math.floor(lon * CELLS)];
-  const reach = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+  const reach = Array.from({ length: squares * 2 + 1 }, (_, i) => i - squares);
   return reach.flatMap((r) =>
     reach
       .map((c): Place => [(row + r + 0.5) / CELLS, (col + c + 0.5) / CELLS])

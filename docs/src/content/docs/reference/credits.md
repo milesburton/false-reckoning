@@ -6,6 +6,11 @@ description: Data, history read so far, and their terms.
 | Used | Source | Terms |
 | --- | --- | --- |
 | Coastlines | [Natural Earth](https://www.naturalearthdata.com/), 1:50m land | Public domain |
+| Winds | [NOAA NCEI Blended Seawinds v2](https://coastwatch.noaa.gov/cwn/products/noaa-ncei-experimental-blended-seawinds-nbs-v2.html), monthly means 1995 to 2004, averaged by month onto a 3° grid | "Publically available for use with citation of this data source" |
+
+The winds come from satellites, with directions from a weather model. Points on land are filled in from their neighbours. The
+method is described in Zhang, Bates and Reynolds (2006), *Assessment of composite global sampling: Sea surface wind speed*,
+[doi:10.1029/2006GL027086](https://doi.org/10.1029/2006GL027086).
 
 ## History
 

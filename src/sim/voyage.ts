@@ -1,4 +1,6 @@
 import { PLACES, type Place, TOWN_IDS } from '../content/places.ts';
+import { SHIP_IDS, SHIPS } from '../content/ships.ts';
+import { type Charts, NO_CHARTS } from './atlas.ts';
 import { nextOrder } from './captain.ts';
 import { deal } from './cards.ts';
 import { attempt } from './commands.ts';
@@ -9,49 +11,59 @@ import { withLog } from './log.ts';
 import { feel, stir, TALES } from './mood.ts';
 import { brew } from './mutiny.ts';
 import { hash } from './random.ts';
-import { certain, clearNight, reckon, takeSight } from './reckoning.ts';
+import { certain, clearNight, doubt, reckon, takeSight } from './reckoning.ts';
 import { SALT } from './salts.ts';
 import { milesFor, roomLeft, wear } from './ship.ts';
 import { along, milesBetween, offset, shift } from './sphere.ts';
 import { addStores, goodUntil, isFood, isWater, isWine, serve, spoil } from './stores.ts';
 import type { Cause, Command, Sight, Voyage } from './types.ts';
-import { currentAt, type Wind, windAt } from './winds.ts';
+import { currentAt, monthOf, type Wind, windAt } from './winds.ts';
 
-export const PURSE = 310;
+/** She may leave at any time from March to October. */
+const [EARLIEST, LATEST] = [59, 303];
 
-export const createVoyage = (seed: number, auto = false): Voyage => ({
-  seed,
-  day: 0,
-  auto,
-  truth: PLACES.palos.at,
-  trueTrack: [PLACES.palos.at],
-  reckoning: certain(PLACES.palos.at),
-  track: [PLACES.palos.at],
-  ashore: 'palos',
-  course: 225,
-  barred: false,
-  coast: [],
-  money: PURSE,
-  hull: 100,
-  sails: 100,
-  stores: [],
-  crew: [],
-  signed: [],
-  logged: 0,
-  told: 0,
-  tale: 'true',
-  unrest: 'quiet',
-  unrestSince: 0,
-  promises: [],
-  homebound: false,
-  lastCard: 0,
-  seen: [],
-  canvas: 'plain',
-  ration: 'full',
-  called: ['palos'],
-  log: [{ day: 0, text: 'Fitting out at Palos to look for land in the west' }],
-  deaths: {},
-});
+export const createVoyage = (seed: number, auto = false, charts: Charts = NO_CHARTS): Voyage => {
+  const ship = SHIP_IDS[Math.floor(hash(seed, SALT.ship) * SHIP_IDS.length)] ?? 'plain';
+  return {
+    seed,
+    day: 0,
+    leaves: EARLIEST + Math.floor(hash(seed, SALT.season) * (LATEST - EARLIEST + 1)),
+    ship,
+    charts,
+    auto,
+    truth: PLACES.palos.at,
+    trueTrack: [PLACES.palos.at],
+    reckoning: certain(PLACES.palos.at),
+    track: [PLACES.palos.at],
+    ashore: 'palos',
+    course: 225,
+    barred: false,
+    coast: [],
+    surveyed: [],
+    coastDoubt: 0,
+    winds: [],
+    money: SHIPS[ship].purse,
+    hull: 100,
+    sails: 100,
+    stores: [],
+    crew: [],
+    signed: [],
+    logged: 0,
+    told: 0,
+    tale: 'true',
+    unrest: 'quiet',
+    unrestSince: 0,
+    promises: [],
+    homebound: false,
+    lastCard: 0,
+    seen: [],
+    canvas: 'plain',
+    ration: 'full',
+    called: ['palos'],
+    log: [{ day: 0, text: 'Fitting out at Palos to look for land in the west' }],
+    deaths: {},
+  };
+};
 
 const DEATHS: Readonly<Record<Cause, string>> = {
   scurvy: 'died of scurvy',
@@ -105,22 +117,39 @@ const nameOf = (sight: Sight): string =>
     : { home: 'the coast of home', old: 'a coast we know', new: 'land, on no chart we have' }[sight.shore];
 
 const tenth = (n: number): number => Math.round(n * 10) / 10;
-/** New coast is drawn where the pilot believes it is, mistakes included. */
-const charted = (voyage: Voyage): readonly Place[] => {
+/** New coast is drawn once, where the pilot believes it is, mistakes included. */
+const charted = (voyage: Voyage, squares?: number): Pick<Voyage, 'coast' | 'surveyed' | 'coastDoubt'> => {
   const [north, east] = offset(voyage.truth, voyage.reckoning.at);
-  const seen = new Set(voyage.coast.map(String));
-  const fresh = landNear(voyage.truth)
-    .map((place) => shift(place, north, east))
-    .map(([lat, lon]): Place => [tenth(lat), tenth(lon)])
-    .filter((place) => !seen.has(String(place)) && seen.add(String(place)));
-  return fresh.length > 0 ? [...voyage.coast, ...fresh] : voyage.coast;
+  const seen = new Set(voyage.surveyed.map(String));
+  const fresh = landNear(voyage.truth, squares)
+    .map(([lat, lon]): Place => [hundredth(lat), hundredth(lon)])
+    .filter((square) => !seen.has(String(square)));
+  const drawn = fresh
+    .map((square) => shift(square, north, east))
+    .map(([lat, lon]): Place => [tenth(lat), tenth(lon)]);
+  return {
+    coast: [...voyage.coast, ...drawn],
+    surveyed: [...voyage.surveyed, ...fresh],
+    coastDoubt: voyage.coastDoubt || doubt(voyage.reckoning).east,
+  };
+};
+
+const hundredth = (n: number): number => Math.round(n * 100) / 100;
+const noteOf = ({ reckoning, leaves, day }: Voyage, { from, strength }: Wind): Voyage['winds'][number] => {
+  const [north, east] = along(from + 180, strength);
+  return {
+    at: [tenth(reckoning.at[0]), tenth(reckoning.at[1])],
+    month: Math.floor(monthOf(leaves + day)),
+    east: hundredth(east),
+    north: hundredth(north),
+  };
 };
 
 const sailOn = (voyage: Voyage): Voyage => {
   const { seed, day, course } = voyage;
-  const wind = windAt(seed, day, voyage.truth);
+  const wind = windAt(seed, voyage.leaves + day, voyage.truth);
   const run = runOf(voyage, wind);
-  const damage = wear(voyage.canvas, wind);
+  const damage = wear(voyage, wind);
   const guessed = reckon(voyage.reckoning, seed, day, course, run.miles);
   const starlit = clearNight(seed, day, wind.kind === 'storm', hasSkill(voyage, 'pilot'))
     ? takeSight(guessed, run.at, seed, day)
@@ -140,7 +169,8 @@ const sailOn = (voyage: Voyage): Voyage => {
   };
   const drawn: Voyage = {
     ...moved,
-    coast: run.sight?.shore === 'new' ? charted(moved) : moved.coast,
+    ...(run.sight?.shore === 'new' ? charted(moved) : {}),
+    winds: [...voyage.winds, noteOf(moved, wind)],
     trueTrack: [...voyage.trueTrack, moved.truth],
     track: [...voyage.track, moved.reckoning.at],
   };
@@ -161,6 +191,13 @@ const storm = (voyage: Voyage): Voyage => {
 
 const WATER_ASHORE = 4;
 const FOOD_ASHORE = 2;
+/** Squares of a tenth of a degree the boats can chart each way, a little further each day ashore. */
+const FURTHEST = 14;
+const explore = (voyage: Voyage): Voyage =>
+  voyage.ashore === 'new' && voyage.found
+    ? { ...voyage, ...charted(voyage, Math.min(FURTHEST, 5 + voyage.day - voyage.found.day)) }
+    : voyage;
+
 /** A day ashore on the new coast: fill what the hold will take. */
 const gather = (voyage: Voyage): Voyage => {
   if (voyage.ashore !== 'new') return voyage;
@@ -220,7 +257,7 @@ const over = (voyage: Voyage): Voyage => {
 export const advanceDay = (voyage: Voyage): Voyage => {
   // The day waits while the crew wait for an answer.
   if (voyage.ended || voyage.card) return voyage;
-  const dusk = over(live(voyage.ashore ? gather(voyage) : rain(sailOn(voyage))));
+  const dusk = over(live(voyage.ashore ? gather(explore(voyage)) : rain(sailOn(voyage))));
   const next = { ...dusk, day: voyage.day + 1 };
   return next.ended ? next : deal(brew(feel(next)));
 };
