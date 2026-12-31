@@ -5,7 +5,10 @@ import { drive, type Wind } from './winds.ts';
 
 /** Tonnes of stores she can carry. */
 export const HOLD = 11.5;
-export const HANDS = 6;
+/** People needed to sail her at her best, and at all. */
+export const HANDS = 8;
+export const FEWEST = 5;
+export const BERTHS = 14;
 const PACE = 175;
 const SPREAD: Readonly<Record<Canvas, number>> = { easy: 0.72, plain: 1, press: 1.14 };
 

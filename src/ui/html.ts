@@ -13,7 +13,8 @@ export type Ask =
         | 'confirm-new'
         | 'cancel-new'
         | 'captain'
-        | 'watch';
+        | 'watch'
+        | 'carry-on';
     };
 
 const ENTITIES: Readonly<Record<string, string>> = {

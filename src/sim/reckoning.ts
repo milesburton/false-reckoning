@@ -57,8 +57,8 @@ export const reckon = (
   };
 };
 
-export const clearNight = (seed: number, day: number, stormy: boolean): boolean =>
-  !stormy && hash(seed, day, SALT.sky) < 0.55;
+export const clearNight = (seed: number, day: number, stormy: boolean, pilot: boolean): boolean =>
+  !stormy && hash(seed, day, SALT.sky) < (pilot ? 0.55 : 0.2);
 
 /** A sight of the stars puts right how far north she is. It says nothing of how far west. */
 export const takeSight = (reckoning: Reckoning, truth: Place, seed: number, day: number): Reckoning =>

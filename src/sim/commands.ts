@@ -1,9 +1,14 @@
 import { GOODS } from '../content/goods.ts';
+import { SKILLS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
+import { answer } from './cards.ts';
+import { hasSkill, onTheQuay } from './crew.ts';
 import { withLog } from './log.ts';
+import { stir } from './mood.ts';
+import { willNotSteer } from './mutiny.ts';
 import { clamp } from './random.ts';
 import { certain } from './reckoning.ts';
-import { roomLeft } from './ship.ts';
+import { BERTHS, FEWEST, roomLeft } from './ship.ts';
 import { pointOf, turn } from './sphere.ts';
 import { addStores, amountOf, removeStores } from './stores.ts';
 import type { Command, Part, Voyage } from './types.ts';
@@ -46,7 +51,13 @@ const goAshore = (voyage: Voyage, why?: string): Outcome => {
   const first = !voyage.found;
   return {
     voyage: withLog(
-      { ...voyage, ashore: 'new', found: voyage.found ?? { at, day: voyage.day } },
+      {
+        ...(first
+          ? { ...stir(voyage, 22, -40), promises: [], unrest: 'quiet' as const, unrestSince: voyage.day }
+          : voyage),
+        ashore: 'new',
+        found: voyage.found ?? { at, day: voyage.day },
+      },
       first
         ? 'Went ashore on land that is on no chart aboard. People already live here'
         : 'Went ashore again',
@@ -59,6 +70,11 @@ export const attempt = (voyage: Voyage, command: Command): Outcome => {
   const { why } = command;
   if (command.type === 'setAuto') return { voyage: { ...voyage, auto: command.on } };
   if (voyage.ended) return no('The voyage is over');
+  if (command.type === 'choose') {
+    const after = answer(voyage, command.option);
+    return typeof after === 'string' ? no(after) : { voyage: after };
+  }
+  if (voyage.card && command.type !== 'giveUp') return no('The crew are waiting for an answer');
   switch (command.type) {
     case 'buy': {
       const { good, amount } = command;
@@ -86,6 +102,45 @@ export const attempt = (voyage: Voyage, command: Command): Outcome => {
       const next = { ...voyage, stores: removeStores(voyage.stores, good, amount) };
       return { voyage: withLog(next, `Threw out ${GOODS[good].name.toLowerCase()}`, why) };
     }
+    case 'hire': {
+      if (!voyage.ashore || voyage.ashore === 'new') return no('Nobody can be hired here');
+      const sailor = onTheQuay(voyage.seed, voyage.ashore, voyage.signed).find((s) => s.id === command.id);
+      if (!sailor) return no('They are not here');
+      const { fee, name } = SKILLS[sailor.skill];
+      if (voyage.crew.length >= BERTHS) return no('There is no room for more people');
+      if (fee > voyage.money) return no('Not enough money');
+      const next = {
+        ...voyage,
+        money: voyage.money - fee,
+        crew: [...voyage.crew, sailor],
+        signed: [...voyage.signed, sailor.id],
+      };
+      return { voyage: withLog(next, `Signed on ${sailor.name}, ${name.toLowerCase()}`, why) };
+    }
+    case 'dismiss': {
+      const sailor = voyage.crew.find((s) => s.id === command.id);
+      if (!voyage.ashore || voyage.ashore === 'new') return no('Nobody can be left here against their will');
+      if (!sailor) return no('They are not aboard');
+      return {
+        voyage: withLog(
+          { ...voyage, crew: voyage.crew.filter((s) => s !== sailor) },
+          `Paid off ${sailor.name}`,
+          why,
+        ),
+      };
+    }
+    case 'setTale':
+      return {
+        voyage: withLog(
+          { ...voyage, tale: command.tale },
+          {
+            true: 'Told the crew the true distance',
+            short: 'Began to give out short distances',
+            half: 'Began to give out half the distance',
+          }[command.tale],
+          why,
+        ),
+      };
     case 'mend': {
       const { part } = command;
       const spare = MENDS[part];
@@ -93,7 +148,11 @@ export const attempt = (voyage: Voyage, command: Command): Outcome => {
       if (amountOf(voyage.stores, spare) < 1) return no(`There is no ${spare} aboard`);
       const next = {
         ...voyage,
-        [part]: clamp(voyage[part] + MENDED, 0, 100),
+        [part]: clamp(
+          voyage[part] + MENDED + (part === 'hull' && hasSkill(voyage, 'carpenter') ? 6 : 0),
+          0,
+          100,
+        ),
         stores: removeStores(voyage.stores, spare, 1),
       };
       return { voyage: withLog(next, `Mended the ${part}`, why) };
@@ -102,11 +161,13 @@ export const attempt = (voyage: Voyage, command: Command): Outcome => {
       if (voyage.ashore) return no('She is at anchor');
       if (!Number.isFinite(command.course)) return no('That is not a course');
       const course = turn(command.course);
+      if (willNotSteer(voyage, course)) return no('They will not steer west again');
       return { voyage: withLog({ ...voyage, course }, `Steered ${pointOf(course)}`, why) };
     }
     case 'setSail': {
       if (!voyage.ashore) return no('She is already at sea');
       if (!Number.isFinite(command.course)) return no('That is not a course');
+      if (voyage.crew.length < FEWEST) return no(`She needs at least ${FEWEST} people`);
       const course = turn(command.course);
       const { ashore, ...left } = voyage;
       // The shore she is leaving is no news to anybody.

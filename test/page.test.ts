@@ -28,7 +28,7 @@ describe('panels', () => {
     expect(placeText(known(sailed(30)))).toMatch(/give or take \d+ miles/);
   });
   it('tell the ending', () => {
-    let voyage = createVoyage(7, true);
+    let voyage = createVoyage(5, true);
     while (!voyage.ended) voyage = playDay(voyage);
     expect(ending(known(voyage), 300)).toContain('300 miles out');
   });

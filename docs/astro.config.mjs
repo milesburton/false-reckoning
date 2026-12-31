@@ -18,6 +18,7 @@ export default defineConfig({
           label: 'Reference',
           items: [
             { label: 'Rules of the voyage', slug: 'reference/voyage' },
+            { label: 'The people aboard', slug: 'reference/people' },
             { label: 'Credits and sources', slug: 'reference/credits' },
             { label: 'Roadmap', slug: 'reference/roadmap' },
           ],

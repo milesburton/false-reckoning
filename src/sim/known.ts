@@ -1,6 +1,7 @@
 import type { Place } from '../content/places.ts';
+import { onTheQuay } from './crew.ts';
 import { doubt } from './reckoning.ts';
-import type { Voyage } from './types.ts';
+import type { Sailor, Voyage } from './types.ts';
 import { type Wind, windAt } from './winds.ts';
 
 /**
@@ -9,12 +10,15 @@ import { type Wind, windAt } from './winds.ts';
  */
 export type Known = Omit<Voyage, 'truth' | 'trueTrack' | 'seed'> & {
   readonly wind: Wind;
+  /** People who would sign on here. */
+  readonly quay: readonly Sailor[];
   readonly doubt: { readonly north: number; readonly east: number };
 };
 
 export const known = ({ truth, trueTrack: _, seed, ...rest }: Voyage): Known => ({
   ...rest,
   wind: windAt(seed, rest.day, truth),
+  quay: rest.ashore && rest.ashore !== 'new' ? onTheQuay(seed, rest.ashore, rest.signed) : [],
   doubt: doubt(rest.reckoning),
 });
 

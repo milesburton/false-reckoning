@@ -70,6 +70,18 @@ export const landAround = (at: Place): readonly number[] =>
     }),
   );
 
+const FLIGHT = [60, 110, 160, 210];
+/** The way to the nearest unknown land that birds might have come from. */
+export const landAhead = (at: Place): number | undefined => {
+  for (const miles of FLIGHT)
+    for (const bearing of LOOKS) {
+      const [north, east] = along(bearing, miles);
+      const there = shift(at, north, east);
+      if (isLand(there) && isNew(there)) return bearing;
+    }
+  return undefined;
+};
+
 /** Middles of the squares of land near a place, for drawing a coast as it is found. */
 export const landNear = ([lat, lon]: Place): readonly Place[] => {
   const [row, col] = [Math.floor(lat * CELLS), Math.floor(lon * CELLS)];

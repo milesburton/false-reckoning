@@ -12,7 +12,20 @@ const watch = async (page: Page, untilDay: number) => {
 };
 const byHand = async (page: Page) => {
   await press(page, 'I will be captain');
-  await press(page, 'Buy what the pilot advises');
+  await press(page, 'Hire and buy as advised');
+};
+/** Watches until something needs an answer, then takes over. */
+const untilCard = async (page: Page) => {
+  await watch(page, 18);
+  await press(page, 'Automatic');
+  for (let i = 0; i < 40; i++) {
+    if (await page.locator('body[data-card]:not([data-card=""])').count()) return;
+    await page
+      .getByRole('button', { name: 'Sail on', exact: true })
+      .click({ timeout: 500 })
+      .catch(() => {});
+    await page.waitForTimeout(150);
+  }
 };
 const atSea = async (page: Page) => {
   await watch(page, 24);
@@ -39,12 +52,14 @@ const SHOTS: readonly Shot[] = [
     'end',
     1280,
     800,
-    FAST,
+    '?seed=8&pace=20',
     async (page) => {
       await press(page, 'Watch an automatic captain');
       await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
     },
   ],
+  ['card', 1280, 800, FAST, untilCard],
+  ['phone-card', 390, 844, FAST, untilCard],
   ['phone-start', 390, 844, '?seed=7', async () => {}],
   ['phone-port', 390, 844, '?seed=7', byHand],
   ['phone-sea', 390, 844, FAST, atSea],

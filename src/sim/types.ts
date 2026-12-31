@@ -1,5 +1,7 @@
 import type { GoodId } from '../content/goods.ts';
+import type { Skill, Temper, Want } from '../content/people.ts';
 import type { Place, TownId } from '../content/places.ts';
+import type { CardId } from './cards.ts';
 import type { Reckoning } from './reckoning.ts';
 
 export type Part = 'hull' | 'sails';
@@ -16,6 +18,12 @@ export interface Batch {
 export interface Sailor {
   readonly id: number;
   readonly name: string;
+  readonly skill: Skill;
+  readonly temper: Temper;
+  readonly want: Want;
+  /** Trust in the captain, and fear of the voyage, from 0 to 100. */
+  readonly trust: number;
+  readonly fear: number;
   /** 0 is dead, 100 is well. */
   readonly health: number;
   /** Days they can go without fresh food before scurvy. */
@@ -26,7 +34,23 @@ export interface Sailor {
 
 export type Cause = 'scurvy' | 'fever' | 'hunger' | 'thirst' | 'overboard';
 /** Home is a win: land was found and the news brought back. */
-export type Ending = 'home' | 'empty-handed' | 'sunk' | 'lost' | 'given-up';
+export type Ending = 'home' | 'empty-handed' | 'sunk' | 'lost' | 'overthrown' | 'given-up';
+/** What the captain tells the crew about each day's distance. */
+export type Tale = 'true' | 'short' | 'half';
+export type Unrest = 'quiet' | 'muttering' | 'demand';
+
+export interface Card {
+  readonly id: CardId;
+  /** The people it is about. */
+  readonly who?: number;
+  readonly other?: number;
+}
+
+export interface Pledge {
+  /** To turn back, or that land is near. */
+  readonly kind: 'turn' | 'land';
+  readonly by: number;
+}
 
 export interface LogEntry {
   readonly day: number;
@@ -69,6 +93,22 @@ export interface Voyage {
   readonly sails: number;
   readonly stores: readonly Batch[];
   readonly crew: readonly Sailor[];
+  /** Everybody ever signed on, so nobody is offered twice. */
+  readonly signed: readonly number[];
+  /** Miles since known land: as the pilot reckons them, and as the crew were told. */
+  readonly logged: number;
+  readonly told: number;
+  readonly tale: Tale;
+  readonly unrest: Unrest;
+  /** The day unrest last changed. */
+  readonly unrestSince: number;
+  readonly promises: readonly Pledge[];
+  /** The crew have forced her to turn for home. */
+  readonly homebound: boolean;
+  /** Something that needs an answer before the day goes on. */
+  readonly card?: Card;
+  readonly lastCard: number;
+  readonly seen: readonly CardId[];
   readonly canvas: Canvas;
   readonly ration: Ration;
   readonly called: readonly TownId[];
@@ -79,6 +119,11 @@ export interface Voyage {
 type Order =
   | { readonly type: 'buy'; readonly good: GoodId; readonly amount: number }
   | { readonly type: 'discard'; readonly good: GoodId; readonly amount: number }
+  | { readonly type: 'hire'; readonly id: number }
+  | { readonly type: 'dismiss'; readonly id: number }
+  | { readonly type: 'setTale'; readonly tale: Tale }
+  /** Answers a card, by the place of the answer in its list. */
+  | { readonly type: 'choose'; readonly option: number }
   | { readonly type: 'mend'; readonly part: Part }
   | { readonly type: 'steer'; readonly course: number }
   | { readonly type: 'setSail'; readonly course: number }

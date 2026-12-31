@@ -1,12 +1,16 @@
 import { GOOD_IDS, GOODS, type GoodId } from '../content/goods.ts';
+import { SKILLS } from '../content/people.ts';
 import { PLACES, type Place } from '../content/places.ts';
+import { CARDS, type CardId } from './cards.ts';
 import { priceIn } from './commands.ts';
 import type { Known } from './known.ts';
 import { isLand, isNew } from './land.ts';
+import { averageTrust, shareAgainst } from './mood.ts';
+import { willNotSteer } from './mutiny.ts';
 import { roomLeft } from './ship.ts';
 import { along, angleBetween, courseTo, milesBetween, shift } from './sphere.ts';
 import { amountOf, goodUntil, isFood, isWater, servings, wholeUnits } from './stores.ts';
-import type { Command } from './types.ts';
+import type { Command, Tale } from './types.ts';
 import { drive } from './winds.ts';
 
 /** What sort of captain this is. Tests use a careless one to check that care matters. */
@@ -22,6 +26,12 @@ export interface Habits {
   readonly home: number | undefined;
   readonly mindsWeather: boolean;
   readonly restDays: number;
+  /** People to sail with, and whether to pay for trades. */
+  readonly people: number;
+  readonly trades: boolean;
+  readonly tale: Tale;
+  /** Whether to think before answering the crew. */
+  readonly listens: boolean | 'by chance';
 }
 export const CAREFUL: Habits = {
   days: 100,
@@ -31,6 +41,10 @@ export const CAREFUL: Habits = {
   home: 38,
   mindsWeather: true,
   restDays: 7,
+  people: 11,
+  trades: true,
+  tale: 'short',
+  listens: true,
 };
 export const CARELESS: Habits = {
   days: 45,
@@ -40,12 +54,73 @@ export const CARELESS: Habits = {
   home: undefined,
   mindsWeather: false,
   restDays: 1,
+  people: 9,
+  trades: false,
+  tale: 'true',
+  listens: false,
 };
 
 type Order = Command | undefined;
 const daysOf = (k: Known, wanted: (good: GoodId) => boolean): number =>
   servings(k.stores, wanted) / Math.max(1, k.crew.length);
 export const daysLeft = (k: Known): number => Math.min(daysOf(k, isFood), daysOf(k, isWater));
+
+const hiring = (k: Known, habits: Habits): Order => {
+  const spare = habits.people - k.crew.length;
+  if (spare <= 0 || k.found) return undefined;
+  const has = (skill: string) => k.crew.some((s) => s.skill === skill);
+  const wanted = k.quay.filter(
+    (s) => SKILLS[s.skill].fee + 60 < k.money && (s.skill === 'sailor' || (habits.trades && !has(s.skill))),
+  );
+  // Trades first, then whoever is least easily frightened.
+  const worth = (s: (typeof wanted)[number]) =>
+    (s.skill === 'sailor' ? 0 : 200) +
+    s.trust -
+    (s.temper === 'fearful' ? 25 : s.temper === 'proud' ? 10 : 0);
+  const best = [...wanted].sort((a, b) => worth(b) - worth(a))[0];
+  return (
+    best && {
+      type: 'hire',
+      id: best.id,
+      why: best.skill === 'sailor' ? 'A steady pair of hands' : SKILLS[best.skill].use,
+    }
+  );
+};
+
+/** The answer a thoughtful captain gives, by its place in the list. */
+const REPLIES: Readonly<Record<CardId, (k: Known) => number>> = {
+  weed: () => 1,
+  birds: () => 0,
+  cloud: () => 1,
+  theft: () => 1,
+  quarrel: () => 2,
+  sick: () => 0,
+  swim: () => 0,
+  leak: () => 0,
+  weevils: (k) => (daysLeft(k) > 60 ? 0 : 1),
+  count: (k) => (averageTrust(k) > 72 ? 1 : 0),
+  'no-wind-home': () => 0,
+  feast: () => 0,
+  overboard: () => 0,
+  omen: (k) => (averageTrust(k) > 60 ? 0 : 1),
+  stay: () => 1,
+  demand: (k) =>
+    k.money >= 5 * k.crew.length ? 2 : k.log.some((e) => e.text.startsWith('Promised to turn')) ? 1 : 0,
+  deadline: () => 0,
+  attempt: (k) => (shareAgainst(k) < 0.6 ? 0 : 1),
+};
+const reply = (k: Known, habits: Habits): Order => {
+  if (!k.card) return undefined;
+  const { answers } = CARDS[k.card.id];
+  const open = answers.map((a, i) => ((a.can?.(k) ?? true) ? i : -1)).filter((i) => i >= 0);
+  const wish =
+    habits.listens === 'by chance'
+      ? (k.day * 7 + k.seen.length) % answers.length
+      : habits.listens
+        ? REPLIES[k.card.id](k)
+        : 0;
+  return { type: 'choose', option: open.includes(wish) ? wish : (open.at(-1) as number) };
+};
 
 const shopping = (k: Known, habits: Habits): Order => {
   if (!k.ashore || k.ashore === 'new') return undefined;
@@ -92,7 +167,9 @@ export const bestCourse = (k: Known, wanted: number, closing = false): number =>
   const gain = (course: number) =>
     Math.cos((angleBetween(course, wanted) * Math.PI) / 180) * drive(course, k.wind) +
     (course === k.course ? 0.06 : 0);
-  const all = [wanted, k.course, ...Array.from({ length: 16 }, (_, i) => i * 22.5)];
+  const all = [wanted, k.course, ...Array.from({ length: 16 }, (_, i) => i * 22.5)].filter(
+    (course) => !willNotSteer(k, course),
+  );
   // Keep well off if possible, then just off, then anywhere but the way that failed.
   const choices = [
     all.filter((course) => !inSight(course, 30) && !onCharts(course)),
@@ -153,14 +230,19 @@ export const captainWith =
   (habits: Habits) =>
   (k: Known): Order => {
     if (k.ended) return undefined;
+    if (k.card) return reply(k, habits);
     const fix = mend(k);
     if (fix) return fix;
     const homeward =
-      k.found !== undefined || (k.called.includes('gomera') && daysLeft(k) < habits.turnBack && !k.ashore);
+      k.found !== undefined ||
+      k.homebound ||
+      (k.called.includes('gomera') && daysLeft(k) < habits.turnBack && !k.ashore);
     if (k.ashore === 'new') return restock(k, habits);
     if (k.ashore) {
-      const buys = shopping(k, habits);
-      if (buys) return buys;
+      const wants = hiring(k, habits) ?? shopping(k, habits);
+      if (wants) return wants;
+      if (k.tale !== habits.tale)
+        return { type: 'setTale', tale: habits.tale, why: 'So that nobody is frightened by how far we go' };
       const { course, why } = headFor(k, habits, homeward);
       return { type: 'setSail', course: bestCourse(k, course), why };
     }

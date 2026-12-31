@@ -30,6 +30,12 @@ const sailOut = (seed: number, captain?: Captain): Voyage => {
 const days = (voyage: Voyage, n: number): Voyage =>
   Array.from({ length: n }).reduce<Voyage>((v) => playDay(v), voyage);
 
+/** Ready to sail, with everyone the quay offers up to a number, and money to spare. */
+const crewed = (seed: number, people = 9): Voyage =>
+  known(createVoyage(seed))
+    .quay.slice(0, people)
+    .reduce<Voyage>((v, s) => must(v, { type: 'hire', id: s.id }), { ...createVoyage(seed), money: 900 });
+
 describe('the sphere', () => {
   it('measures real distances', () => {
     // A minute of latitude is a nautical mile; London to New York is about 3,000.
@@ -147,8 +153,8 @@ describe('orders', () => {
 
 describe('whole voyages', () => {
   it('starve without stores', () => {
-    const empty = days(must(createVoyage(2), { type: 'setSail', course: 250 }), 40);
-    expect(empty.ended?.how).toBe('lost');
+    const empty = days(must(crewed(2), { type: 'setSail', course: 250 }), 40);
+    expect(empty.ended?.how).toMatch(/lost|overthrown/);
   });
   it('are the same for the same seed', () => {
     expect(sailOut(12)).toEqual(sailOut(12));
@@ -164,8 +170,8 @@ describe('whole voyages', () => {
       '',
       '{}',
       'null',
-      '{"version":1,"voyage":{}}',
-      serialise(createVoyage(1)).replace('"version":1', '"version":99'),
+      '{"version":2,"voyage":{}}',
+      serialise(createVoyage(1)).replace('"version":2', '"version":99'),
     ])
       expect(deserialise(text)).toBeUndefined();
   });
@@ -189,6 +195,7 @@ describe('whole voyages', () => {
       voyages.filter((v) => v.ended?.how === 'home').length / voyages.length;
     expect([...careful, ...careless].every((v) => v.ended)).toBe(true);
     expect(home(careful)).toBeGreaterThan(0.4);
+    expect(home(careful)).toBeLessThan(0.75);
     expect(home(careless)).toBeLessThan(0.15);
     expect(inside / asked).toBeGreaterThan(0.85);
     expect(inside / asked).toBeLessThan(0.99);

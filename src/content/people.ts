@@ -35,3 +35,33 @@ export const LAST_NAMES = [
   'Herrero',
   'Cano',
 ] as const;
+
+export type Skill = 'sailor' | 'pilot' | 'carpenter' | 'cook' | 'surgeon' | 'lookout';
+export type Temper = 'steady' | 'bold' | 'fearful' | 'proud';
+export type Want = 'home' | 'glory' | 'money' | 'food';
+
+/** Fees are in ducats, paid once on signing. Invented: stage 6 checks what crews were paid. */
+export const SKILLS: Readonly<
+  Record<Skill, { readonly name: string; readonly fee: number; readonly use: string }>
+> = {
+  sailor: { name: 'Sailor', fee: 3, use: 'Works the ship' },
+  pilot: { name: 'Pilot', fee: 10, use: 'Reads the stars more often, but can tell when your count is false' },
+  carpenter: { name: 'Carpenter', fee: 8, use: 'Mends more with each load of timber' },
+  cook: { name: 'Cook', fee: 6, use: 'Better meals keep people on your side' },
+  surgeon: { name: 'Surgeon', fee: 9, use: 'Helps the sick recover' },
+  lookout: { name: 'Lookout', fee: 5, use: 'Sees signs of land, and people in the water' },
+};
+export const TEMPERS: Readonly<
+  Record<Temper, { readonly fear: number; readonly hurt: number; readonly about: string }>
+> = {
+  steady: { fear: 0.85, hurt: 0.9, about: 'steady' },
+  bold: { fear: 0.65, hurt: 1, about: 'bold' },
+  fearful: { fear: 1.35, hurt: 1, about: 'easily frightened' },
+  proud: { fear: 1, hurt: 1.45, about: 'proud, and slow to forgive' },
+};
+export const WANTS: Readonly<Record<Want, string>> = {
+  home: 'has a family waiting',
+  glory: 'wants to be first to see new land',
+  money: 'is here for the money',
+  food: 'will put up with anything but hunger',
+};

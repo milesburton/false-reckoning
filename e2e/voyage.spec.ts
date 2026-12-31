@@ -11,7 +11,7 @@ const open = async (page: Page, query: string) => {
 };
 
 test('an automatic captain finds land and gets home', async ({ page }) => {
-  const errors = await open(page, '/?seed=7&pace=40');
+  const errors = await open(page, '/?seed=8&pace=40');
   await press(page, 'Watch an automatic captain');
   await page.waitForSelector('body[data-found="yes"]', { timeout: 60_000 });
   await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
@@ -22,8 +22,8 @@ test('an automatic captain finds land and gets home', async ({ page }) => {
 test('a voyage by hand: buy, sail, steer, and carry on after a reload', async ({ page }) => {
   const errors = await open(page, '/?pace=4');
   await press(page, 'I will be captain');
-  await press(page, 'Buy what the pilot advises');
-  await press(page, 'Buy 1 water');
+  await press(page, 'Hire and buy as advised');
+  await expect(page.locator('#panel')).toContainText(/1\d people/);
   await press(page, 'SW');
   await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(0);
   if (await page.getByRole('button', { name: 'Pause' }).isVisible()) await press(page, 'Pause');
@@ -39,6 +39,26 @@ test('a voyage by hand: buy, sail, steer, and carry on after a reload', async ({
   await expect(page.locator('#panel')).toContainText('Course:');
   await press(page, 'Sail on');
   await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(before);
+  expect(errors).toEqual([]);
+});
+
+test('the crew ask, and the voyage waits for an answer', async ({ page }) => {
+  const errors = await open(page, '/?seed=7&pace=20');
+  await press(page, 'Watch an automatic captain');
+  await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(16);
+  await press(page, 'Automatic');
+  const waiting = page.locator('.answers button:enabled');
+  await expect(async () => {
+    const on = page.getByRole('button', { name: 'Sail on', exact: true });
+    if ((await waiting.count()) === 0 && (await on.count()) > 0) await on.click({ timeout: 500 });
+    await expect(waiting.first()).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 40_000 });
+  const before = await day(page);
+  await page.waitForTimeout(800);
+  expect(await day(page)).toBe(before);
+  await waiting.last().click();
+  await press(page, 'Carry on');
+  await expect(page.locator('#card')).toBeHidden();
   expect(errors).toEqual([]);
 });
 

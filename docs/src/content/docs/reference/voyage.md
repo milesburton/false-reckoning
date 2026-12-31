@@ -9,6 +9,7 @@ Every number here is invented for play unless it says otherwise. Stage 6 checks 
 
 The simulation keeps two positions: the real one and the pilot's.
 
+- The stars are read more often with a pilot aboard, about one night in two.
 - The pilot judges speed by eye, and is wrong by the same share all voyage: usually within 8%.
 - Each day adds about 7 miles of chance error each way.
 - Currents carry the ship and nobody aboard can feel them.
@@ -33,15 +34,4 @@ She cannot sail within 50 degrees of the wind.
 - Water older than ten weeks makes people ill.
 - Storms wear the ship, and carry people overboard, more so under more sail.
 
-## How automatic voyages end
-
-From `node tools/voyages.ts 500`:
-
-| Captain | Get home |
-| --- | --- |
-| Careful | 94% |
-| Leaves with fewer stores | 86% |
-| Careful, but steers straight for home | 22% |
-| Careless | 0% |
-
-A careful captain is meant to get home about half the time once the crew can lose faith, in stage 2.
+How the crew feel about it all, and how voyages end, is in [the people aboard](../people/).

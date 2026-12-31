@@ -9,7 +9,7 @@ import type { Command, Voyage } from './sim/types.ts';
 import { advanceDay, createVoyage, playDay } from './sim/voyage.ts';
 import { createSaves } from './storage.ts';
 import { type Ask, show } from './ui/html.ts';
-import { bar, ending, logList, panel, welcome } from './ui/panels.ts';
+import { bar, cardText, ending, logList, panel, resultText, welcome } from './ui/panels.ts';
 import { drawChart } from './view/chart.ts';
 import { type Frame, frameFor, placeAt } from './view/projection.ts';
 
@@ -46,6 +46,9 @@ const page = {
   speed: 1,
   clock: 0,
   over: 0,
+  /** What came of the last answer, and why the last order was refused. */
+  news: '',
+  problem: '',
   aim: undefined as Place | undefined,
   frame: undefined as Frame | undefined,
   dirty: true,
@@ -58,14 +61,28 @@ const change = (voyage: Voyage): void => {
 };
 const order = (command: Command): void => {
   const outcome = attempt(page.voyage, command);
-  if ('voyage' in outcome) change(outcome.voyage);
+  page.dirty = true;
+  page.problem = 'problem' in outcome ? outcome.problem : '';
+  if ('problem' in outcome) return;
+  if (command.type === 'choose' && !outcome.voyage.ended) page.news = outcome.voyage.log.at(-1)?.text ?? '';
+  change(outcome.voyage);
 };
 const begin = (auto: boolean): void => {
   change({ ...createVoyage(freshSeed(), auto) });
-  Object.assign(page, { started: true, asking: false, running: auto, clock: 0, over: 0 });
+  Object.assign(page, {
+    started: true,
+    asking: false,
+    running: auto,
+    clock: 0,
+    over: 0,
+    news: '',
+    problem: '',
+  });
 };
 /** Things a captain would want to be woken for. */
 const urgent = (before: Voyage, after: Voyage): boolean =>
+  after.card !== undefined ||
+  (after.unrest === 'muttering' && before.unrest === 'quiet') ||
   after.crew.length < before.crew.length ||
   (after.barred && !before.barred) ||
   after.log
@@ -76,13 +93,14 @@ const nextDay = (): void => {
   const before = page.voyage;
   const after = playDay(before);
   change(after);
+  page.problem = '';
   if (after.ended || (!after.auto && urgent(before, after))) page.running = false;
 };
 
 const stock = (): void => {
   for (let i = 0; i < 40; i++) {
     const command = nextOrder(known(page.voyage));
-    if (command?.type !== 'buy') return;
+    if (command?.type !== 'buy' && command?.type !== 'hire') return;
     order(command);
   }
 };
@@ -96,6 +114,10 @@ const ask = (request: Ask): void => {
     case 'go':
     case 'pause':
       page.running = request.ask === 'go';
+      return;
+    case 'carry-on':
+      page.news = '';
+      page.running = !page.voyage.ashore;
       return;
     case 'rest':
       change(advanceDay(page.voyage));
@@ -123,12 +145,14 @@ document.addEventListener('click', (event) => {
   if ('ask' in does) ask(does);
   else {
     order(does);
-    if (does.type === 'setSail' || (does.type === 'setAuto' && does.on)) page.running = true;
+    if (!page.problem && (does.type === 'setSail' || (does.type === 'setAuto' && does.on)))
+      page.running = true;
   }
 });
 
 /** Pointing at the chart sets a course from where she is believed to be. */
-const steerable = () => page.started && !page.voyage.ended && !page.voyage.auto;
+const steerable = () =>
+  page.started && !page.voyage.card && !page.news && !page.voyage.ended && !page.voyage.auto;
 const pointed = (event: PointerEvent): Place | undefined =>
   page.frame && steerable() ? placeAt(page.frame, event.clientX, event.clientY) : undefined;
 canvas.addEventListener('pointermove', (event) => {
@@ -143,8 +167,9 @@ canvas.addEventListener('click', (event) => {
   const place = pointed(event as PointerEvent);
   if (!place) return;
   const course = courseTo(page.voyage.reckoning.at, place);
-  if (page.voyage.ashore) page.running = true;
-  order({ type: page.voyage.ashore ? 'setSail' : 'steer', course });
+  const leaving = page.voyage.ashore !== undefined;
+  order({ type: leaving ? 'setSail' : 'steer', course });
+  if (leaving && !page.problem) page.running = true;
 });
 document.addEventListener('keydown', (event) => {
   if (!steerable() || page.voyage.ashore) return;
@@ -169,14 +194,24 @@ const draw = (): void => {
     canvas.height = Math.round(height * ratio);
   }
   show(barBox, bar(view, APP_NAME, { speed, running, asking }));
-  show(panelBox, started && !voyage.auto ? panel(view, can) : panel(view, () => false));
+  show(
+    panelBox,
+    `${page.problem ? `<p class="warn" role="status">${page.problem}.</p>` : ''}${panel(view, started && !voyage.auto ? can : () => false)}`,
+  );
   show(logBox, logList(view));
   const worst = truth?.reduce(
     (most, place, i) => Math.max(most, milesBetween(place, voyage.track[i] ?? place)),
     0,
   );
-  card.hidden = started && !voyage.ended;
-  if (!card.hidden) show(card, started ? ending(view, worst) : welcome());
+  const says = !started
+    ? welcome()
+    : voyage.ended
+      ? ending(view, worst)
+      : page.news && !voyage.auto
+        ? resultText(page.news)
+        : cardText(view);
+  card.hidden = says === '';
+  if (says) show(card, says);
   const small = width < 760;
   const top = barBox.getBoundingClientRect().height;
   page.frame = frameFor(
@@ -201,6 +236,7 @@ const draw = (): void => {
     ready: 'yes',
     day: String(voyage.day),
     ended: voyage.ended?.how ?? '',
+    card: voyage.card?.id ?? '',
     found: voyage.found ? 'yes' : '',
   });
 };
@@ -213,7 +249,7 @@ const tick = (now: number): void => {
   if (voyage.ended && voyage.auto && page.started) {
     page.over += seconds;
     if (page.over > REST) begin(true);
-  } else if (page.running && page.started && (!voyage.ashore || voyage.auto)) {
+  } else if (page.running && page.started && (!voyage.ashore || voyage.auto) && (!page.news || voyage.auto)) {
     page.clock += seconds * page.speed;
     for (let i = 0; i < 20 && page.clock >= DAY && page.running; i++) {
       page.clock -= DAY;

@@ -1,11 +1,14 @@
 import { GOOD_IDS, GOODS } from '../content/goods.ts';
+import { SKILLS, TEMPERS, WANTS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
+import { readCard } from '../sim/cards.ts';
 import { priceIn } from '../sim/commands.ts';
 import type { Known } from '../sim/known.ts';
-import { HOLD, milesFor, roomLeft } from '../sim/ship.ts';
+import { worriesOf } from '../sim/mood.ts';
+import { BERTHS, HANDS, HOLD, milesFor, roomLeft } from '../sim/ship.ts';
 import { angleBetween, milesBetween, pointOf, turn } from '../sim/sphere.ts';
 import { amountOf, isFood, isWater, servings, wholeUnits } from '../sim/stores.ts';
-import type { Canvas, Command, Ration, Sailor } from '../sim/types.ts';
+import type { Canvas, Command, Ration, Sailor, Tale } from '../sim/types.ts';
 import { dateOf, type Wind } from '../sim/winds.ts';
 import { button, escaped, type Mood, meter } from './html.ts';
 
@@ -92,20 +95,86 @@ const condition = (view: Known): string =>
 
 const healthOf = ({ health, fever, reserves }: Sailor): string =>
   fever > 0
-    ? 'fever'
+    ? 'has a fever'
     : reserves === 0
-      ? 'scurvy'
+      ? 'has scurvy'
       : health < 40
         ? 'very weak'
         : health < 70
           ? 'weak'
           : reserves < 12
             ? 'sore gums'
-            : 'well';
-const people = (view: Known): string =>
-  `<details><summary>${view.crew.length} people, ${view.crew.filter((s) => healthOf(s) !== 'well').length} unwell</summary><ul>${view.crew
-    .map((s) => `<li>${escaped(s.name)} <small>${healthOf(s)}</small></li>`)
-    .join('')}</ul></details>`;
+            : '';
+
+/** How somebody feels about the captain, in a word. */
+export const moodText = ({ trust, fear }: Pick<Sailor, 'trust' | 'fear'>): readonly [string, Mood] =>
+  fear > trust + 15
+    ? ['against you', 'bad']
+    : fear > trust
+      ? ['turning on you', 'bad']
+      : fear > trust - 12
+        ? ['uneasy', 'poor']
+        : trust > 65
+          ? ['loyal', 'good']
+          : ['with you', 'good'];
+
+const character = (s: Sailor): string => `${TEMPERS[s.temper].about}; ${WANTS[s.want]}`;
+
+const people = (view: Known, can: Can): string => {
+  const inTown = view.ashore && view.ashore !== 'new';
+  const list = [...view.crew]
+    .sort((a, b) => b.fear - b.trust - (a.fear - a.trust))
+    .map((s) => {
+      const [mood, tone] = moodText(s);
+      const minds = view.ashore
+        ? []
+        : worriesOf(view, s)
+            .slice(0, 2)
+            .map((w) => w.why);
+      const state = [healthOf(s), minds.length > 0 ? `on their mind: ${minds.join(', ')}` : '']
+        .filter(Boolean)
+        .join('. ');
+      const leave = inTown
+        ? button(
+            'Pay off',
+            { type: 'dismiss', id: s.id },
+            { disabled: !can({ type: 'dismiss', id: s.id }), name: `Pay off ${s.name}` },
+          )
+        : '';
+      return `<li><b>${escaped(s.name)}</b> <small>${SKILLS[s.skill].name.toLowerCase()}</small> <em class="${tone}">${mood}</em>${leave}<small class="more">${escaped(character(s))}${state ? `<br>${escaped(state)}` : ''}</small></li>`;
+    });
+  return `<h3>${view.crew.length} people</h3>${crewMeter(view)}<details open><summary>Who they are</summary><ul class="crew">${list.join('')}</ul></details>`;
+};
+const UNREST = {
+  quiet: '',
+  muttering: 'There is muttering below decks.',
+  demand: 'They have made their demand. Tread carefully.',
+} as const;
+const crewMeter = (view: Known): string => {
+  const people = view.crew.length;
+  if (people === 0) return '<p>Nobody has signed on yet.</p>';
+  const loyal = view.crew.filter((s) => s.trust >= s.fear).length;
+  const turn = view.promises.find((p) => p.kind === 'turn');
+  const land = view.promises.find((p) => p.kind === 'land');
+  const words = [
+    UNREST[view.unrest],
+    view.homebound && !view.found ? 'They have made you turn for home.' : '',
+    turn ? `You promised to turn back by day ${turn.by}.` : '',
+    land ? `You told them there would be land by day ${land.by}.` : '',
+  ].filter(Boolean);
+  return `${meter('Loyal', loyal / people, `${loyal} of ${people}`, moodOf(loyal / people, 0.75, 0.55))}${words.length > 0 ? `<p class="warn">${words.join(' ')}</p>` : ''}`;
+};
+
+const quay = (view: Known, can: Can): string =>
+  view.quay.length === 0
+    ? ''
+    : `<h3>On the quay</h3><p><small>She sails best with ${HANDS} or more, and has room for ${BERTHS}. Everyone aboard must be fed.</small></p><ul class="crew">${view.quay
+        .map((s) => {
+          const { name, fee, use } = SKILLS[s.skill];
+          const hire: Command = { type: 'hire', id: s.id };
+          return `<li><b>${escaped(s.name)}</b> <small>${name.toLowerCase()}, ${fee} ducats</small>${button('Hire', hire, { disabled: !can(hire), name: `Hire ${s.name}` })}<small class="more">${s.skill === 'sailor' ? '' : `${use}. `}${escaped(character(s))}</small></li>`;
+        })
+        .join('')}</ul>`;
 
 const mending = (can: Can): string => {
   const mend = (part: 'hull' | 'sails', label: string) =>
@@ -145,6 +214,17 @@ const atSea = (view: Known, can: Can): string => {
       view.canvas,
       (canvas) => ({ type: 'setCanvas', canvas }),
     )}</p>
+    <h3>What you tell them of the distance</h3><p class="row">${choice<Tale>(
+      [
+        ['true', 'The truth'],
+        ['short', 'A quarter less'],
+        ['half', 'Half'],
+      ],
+      view.tale,
+      (tale) => ({ type: 'setTale', tale }),
+    )}</p>${view.logged - view.told > 20 ? `<p><small>They believe ${round(view.told, 10)} miles. The pilot says ${round(view.logged, 10)}.</small></p>` : ''}
+    ${people(view, can)}
+    <h3>Ship</h3>${supplies(view)}${condition(view)}${mending(can)}
     <h3>Rations</h3><p class="row">${choice<Ration>(
       [
         ['full', 'Full'],
@@ -153,8 +233,7 @@ const atSea = (view: Known, can: Can): string => {
       ],
       view.ration,
       (ration) => ({ type: 'setRation', ration }),
-    )}</p>
-    <h3>Ship</h3>${supplies(view)}${condition(view)}${mending(can)}${people(view)}`;
+    )}</p>`;
 };
 
 const shop = (view: Known, can: Can): string =>
@@ -176,14 +255,14 @@ const ashore = (view: Known, can: Can): string => {
     return `<h2>An unknown shore</h2><p>People live here. What passes between you is still to be written, from checked sources.</p>
       <p>Each day ashore brings aboard water and fresh food, and the sick recover.</p>
       <p class="row">${button('Stay a day', { ask: 'rest' }, { className: 'main' })}${button('Throw out old water', { type: 'discard', good: 'water', amount: amountOf(view.stores, 'water') }, { disabled: !can({ type: 'discard', good: 'water', amount: 1 }) })}</p>
-      ${hold}${supplies(view)}${condition(view)}${mending(can)}${people(view)}${leave}`;
+      ${hold}${supplies(view)}${condition(view)}${mending(can)}${people(view, can)}${leave}`;
   return `<h2>${escaped(PLACES[view.ashore as 'palos'].name)}</h2>${hold}${supplies(view)}
-    <p class="row">${button('Buy what the pilot advises', { ask: 'stock' })}${button('Rest a day', { ask: 'rest' })}</p>${shop(view, can)}${condition(view)}${mending(can)}${people(view)}${leave}`;
+    <p class="row">${button('Hire and buy as advised', { ask: 'stock' })}${button('Rest a day', { ask: 'rest' })}</p>${quay(view, can)}<h3>Stores</h3>${shop(view, can)}${condition(view)}${mending(can)}${people(view, can)}${leave}`;
 };
 
 export const panel = (view: Known, can: Can): string =>
   view.ended
-    ? `<h2>The voyage is over</h2>${people(view)}`
+    ? `<h2>The voyage is over</h2>${people(view, can)}`
     : view.ashore
       ? ashore(view, can)
       : atSea(view, can);
@@ -196,7 +275,7 @@ export interface Clock {
 export const bar = (view: Known, name: string, { speed, running, asking }: Clock): string => {
   const controls = asking
     ? `<span>Leave this voyage?</span>${button('Start again', { ask: 'confirm-new' })}${button('Keep sailing', { ask: 'cancel-new' })}`
-    : `${view.ended || (view.ashore && !view.auto) ? '' : running ? button('Pause', { ask: 'pause' }) : button('Sail on', { ask: 'go' }, { className: 'main' })}${[1, 3, 10].map((to) => button(`×${to}`, { ask: 'speed', to }, { pressed: to === speed })).join('')}${button('Automatic', { type: 'setAuto', on: !view.auto }, { pressed: view.auto })}${button('New voyage', { ask: 'new' })}`;
+    : `${view.ended || ((view.card || view.ashore) && !view.auto) ? '' : running ? button('Pause', { ask: 'pause' }) : button('Sail on', { ask: 'go' }, { className: 'main' })}${[1, 3, 10].map((to) => button(`×${to}`, { ask: 'speed', to }, { pressed: to === speed })).join('')}${button('Automatic', { type: 'setAuto', on: !view.auto }, { pressed: view.auto })}${button('New voyage', { ask: 'new' })}`;
   return `<h1>${escaped(name)}</h1><p><b>${dateText(view.day)}</b> · day ${view.day} · <span>${escaped(placeText(view))}</span></p><div class="row">${controls}</div>`;
 };
 
@@ -210,11 +289,25 @@ export const logList = (view: Known): string =>
     )
     .join('')}</ol>`;
 
+/** Something happened, and somebody must decide. */
+export const cardText = (view: Known): string => {
+  const card = readCard(view);
+  if (!card) return '';
+  const answers = card.answers.map(
+    ({ label, gist, can }, option) =>
+      `<li>${button(label, { type: 'choose', option }, { disabled: !can || view.auto })}<small>${escaped(gist)}</small></li>`,
+  );
+  return `<h2>${escaped(card.title)}</h2><p>${escaped(card.text)}</p><ul class="answers">${answers.join('')}</ul>`;
+};
+export const resultText = (news: string): string =>
+  `<p class="result">${escaped(news)}.</p><p class="row">${button('Carry on', { ask: 'carry-on' }, { className: 'main' })}</p>`;
+
 export const welcome = (): string => `<h2>It is August 1491</h2>
   <p>Some say there is land across the western ocean. Find it, then get home to tell of it.</p>
   <ul><li>The chart shows where you <b>think</b> you are. The blue smudge is how wrong that may be.</li>
   <li>The stars tell you how far north you are. Nothing tells you how far west.</li>
-  <li>The wind that takes you out may not bring you back.</li></ul>
+  <li>The wind that takes you out may not bring you back.</li>
+  <li>Your crew must believe in you. The further they go, the harder that is.</li></ul>
   <p class="row">${button('I will be captain', { ask: 'captain' }, { className: 'main' })}${button('Watch an automatic captain', { ask: 'watch' })}</p>`;
 
 export const ending = (view: Known, wrong: number | undefined): string => {
