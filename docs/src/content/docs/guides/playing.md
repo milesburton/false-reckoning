@@ -9,7 +9,7 @@ description: How to sail, and what to watch.
    compass is too close to the wind to sail.
 4. **Watch the smudge.** Wherever the globe shows the ship, she is really somewhere in the blue smudge, about nine times in
    ten. It shrinks north to south on a clear night, and vanishes when you sight a coast you know.
-5. **Go ashore.** Days on a new coast fill the water casks and cure the sick.
+5. **Go ashore.** Days on a new coast fill the water casks and cure the sick. People already live there: treat them well.
 6. **Keep them with you.** The bar shows how many are loyal, and the list says what is on each mind. Muttering is a warning.
 7. **Get home.** Reaching land is half the voyage. Look for a different wind to bring you back.
 

@@ -23,6 +23,9 @@ land, not its distance.
 The chart is lost. All that is left is a rumour: where the ship was last in harbour, the month, and the way she was steering.
 It is drawn as a faint dotted line ending in a question mark. The five newest are remembered.
 
+Unless you threw a barrel overboard. In a storm on the way home you may copy part of the chart and seal it in a cask. If you are
+then lost, the next captain has half of the coast you drew, but none of the winds.
+
 ## What it does not do
 
 It gives no better ship, purse or crew, and does not make the crew braver. Sighting charted land does not put the pilot's

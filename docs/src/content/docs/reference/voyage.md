@@ -3,7 +3,7 @@ title: Rules of the voyage
 description: What happens each day, and which numbers are invented.
 ---
 
-Every number here is invented for play unless it says otherwise. Stage 6 checks them against sources.
+Every number here is invented for play unless it says otherwise. [The history behind it](../history/) compares some with real ones.
 
 ## Position
 
@@ -38,5 +38,13 @@ She cannot sail within 50 degrees of the wind.
 - Fresh food goes off in two weeks. After five to eight weeks without any, scurvy begins.
 - Water older than ten weeks makes people ill.
 - Storms wear the ship, and carry people overboard, more so under more sail.
+
+## On a new shore
+
+What you see depends on where you really are, and in the north on the season. [The shores](../shores/) lists the places.
+
+- Each day ashore brings water and fresh food, heals the sick, and charts more coast.
+- Where somebody comes to meet you, there may be a meeting to decide about. Each kind comes once a voyage.
+- Rob or threaten people and word goes ahead of you: nobody meets you again, and you find water but no fresh food.
 
 How the crew feel about it all, and how voyages end, is in [the people aboard](../people/).

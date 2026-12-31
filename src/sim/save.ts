@@ -2,12 +2,13 @@ import { GOODS } from '../content/goods.ts';
 import { SKILLS, TEMPERS, WANTS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
 import { SHIPS } from '../content/ships.ts';
+import { SHORES } from '../content/shores.ts';
 import type { Atlas } from './atlas.ts';
 import { CARDS } from './cards.ts';
 import { TALES } from './mood.ts';
 import type { Voyage } from './types.ts';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 type Loose = Readonly<Record<string, unknown>>;
 const isRecord = (value: unknown): value is Loose =>
@@ -62,6 +63,8 @@ const isVoyage = (value: unknown): value is Voyage =>
   isPlaces(value.track) &&
   isPlaces(value.coast) &&
   isPlaces(value.surveyed) &&
+  Array.isArray(value.landings) &&
+  value.landings.every((id) => Object.hasOwn(SHORES, String(id))) &&
   Array.isArray(value.winds) &&
   value.winds.every((w) => numbers(w, 'month', 'east', 'north') && isPlace((w as Loose).at)) &&
   Object.hasOwn(SHIPS, String(value.ship)) &&

@@ -1,4 +1,6 @@
+import { GOODS } from '../content/goods.ts';
 import type { Skill } from '../content/people.ts';
+import { SHIPS } from '../content/ships.ts';
 import { hasSkill } from './crew.ts';
 import type { Known } from './known.ts';
 import { landAhead } from './land.ts';
@@ -6,9 +8,12 @@ import { withLog } from './log.ts';
 import { averageTrust, isAgainst, stir } from './mood.ts';
 import { turnedBack } from './mutiny.ts';
 import { clamp, hash, pick } from './random.ts';
+import { doubt, takeSight } from './reckoning.ts';
 import { SALT } from './salts.ts';
+import { roomLeft } from './ship.ts';
+import { seenAshore } from './shores.ts';
 import { pointOf } from './sphere.ts';
-import { amountOf, removeStores } from './stores.ts';
+import { addStores, amountOf, removeStores } from './stores.ts';
 import type { Card, Pledge, Sailor, Voyage } from './types.ts';
 
 export type CardId =
@@ -27,6 +32,17 @@ export type CardId =
   | 'overboard'
   | 'omen'
   | 'stay'
+  | 'needle'
+  | 'rolling'
+  | 'village'
+  | 'trade'
+  | 'captives'
+  | 'surf'
+  | 'aground'
+  | 'lots'
+  | 'barrel'
+  | 'ballast'
+  | 'arrest'
   | 'demand'
   | 'deadline'
   | 'attempt';
@@ -71,12 +87,18 @@ const use = (v: Voyage, good: Parameters<typeof amountOf>[1], amount: number): V
 });
 const holds = (good: Parameters<typeof amountOf>[1], amount: number) => (v: Pick<Voyage, 'stores'>) =>
   amountOf(v.stores, good) >= amount;
+/** Fresh food, as much as there is room for. */
+const fresh = (v: Voyage, crates: number): Voyage => {
+  const amount = Math.min(crates, Math.floor(roomLeft(v) / GOODS['fresh-food'].tonnes));
+  return amount > 0 ? { ...v, stores: addStores(v.stores, { good: 'fresh-food', amount, day: v.day }) } : v;
+};
 const nameOf = (v: Pick<Voyage, 'crew'>, id: number | undefined): string =>
   v.crew.find(is(id))?.name ?? 'Somebody';
 /** People listen to a captain they trust. */
 const heard = (v: Voyage, roll: number, ease = 0): boolean => roll < averageTrust(v) / 100 + ease;
 const truthOut = (v: Voyage): Voyage => ({ ...v, told: v.logged, tale: 'true' });
 const round = (n: number): number => Math.round(n / 10) * 10;
+const FINE = 15;
 const BRIBE = 5;
 const bribe = (v: Pick<Voyage, 'crew'>): number => BRIBE * v.crew.length;
 
@@ -501,6 +523,311 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
       },
     ],
   },
+  needle: {
+    title: 'The needle turns',
+    text: ({ who }) =>
+      `${who} has looked at the compass and the North Star together. They no longer agree. If the needle cannot be trusted out here, what can?`,
+    odds: (v) => (outbound(v) && v.reckoning.at[1] < -28 ? 1.6 : 0),
+    cast: 'one',
+    answers: [
+      {
+        label: 'Say it is the star that moves',
+        gist: 'Works if they trust you, more so with a pilot to agree',
+        does: (v, roll) =>
+          heard(v, roll, hasSkill(v, 'pilot') ? 0.2 : 0)
+            ? withLog(stir(v, 3, -8), 'Told them it is the star that moves, not the needle. They believed it')
+            : withLog(stir(v, -3, 8), 'Told them it is the star that moves. Nobody believed it'),
+      },
+      {
+        label: 'Look again at dawn',
+        gist: 'A worried night, then something they can see for themselves',
+        does: (v) => withLog(stir(v, 2, -2), 'Looked again at dawn, and the needle agreed with the star'),
+      },
+      {
+        label: 'Admit you cannot explain it',
+        gist: 'Honest, and no comfort',
+        does: (v) => withLog(stir(v, 4, 7), 'Admitted that nobody can explain the needle'),
+      },
+    ],
+  },
+  rolling: {
+    title: 'Too rough to measure',
+    text: () =>
+      'The star is there, but the ship rolls so hard that nobody can hold the quadrant on it. It is a long time since you were sure how far north you are.',
+    odds: (v) => (!v.ashore && doubt(v.reckoning).north > 42 ? 1.4 : 0),
+    answers: [
+      {
+        label: 'Keep trying all night',
+        gist: 'Wears everyone out. A pilot is far more likely to manage it',
+        does: (v, roll) => {
+          const tired = {
+            ...v,
+            crew: v.crew.map((s) => ({ ...s, health: clamp(s.health - 4, 5, 100) })),
+          };
+          return roll < (hasSkill(v, 'pilot') ? 0.8 : 0.45)
+            ? withLog(
+                { ...tired, reckoning: takeSight(v.reckoning, v.truth, v.seed, v.day) },
+                'Caught the star between two waves, just before dawn',
+              )
+            : withLog(tired, 'Tried all night to measure the star, and could not');
+        },
+      },
+      {
+        label: 'Leave it for a calmer night',
+        gist: 'Costs nothing, and tells you nothing',
+        does: (v) => withLog(v, 'Too rough to measure the star'),
+      },
+    ],
+  },
+  village: {
+    title: 'An empty village',
+    text: () =>
+      'The fires are still warm and there is food in the houses, but everyone has gone into the trees. They are afraid of you.',
+    answers: [
+      {
+        label: 'Touch nothing, and leave a gift',
+        gist: 'Costs 3 ducats’ worth of beads and small bells',
+        can: (v) => v.money >= 3,
+        does: (v) =>
+          withLog(
+            fresh(stir({ ...v, money: v.money - 3 }, 3, -4), 2),
+            'Left beads and bells, and touched nothing. In the morning there was food beside the boats',
+          ),
+      },
+      {
+        label: 'Go back to the beach and wait',
+        gist: 'Costs nothing. They may come, or not',
+        does: (v, roll) =>
+          roll < 0.5
+            ? withLog(
+                fresh(stir(v, 2, -3), 1),
+                'Waited on the beach until a few people came down to look at us',
+              )
+            : withLog(v, 'Waited on the beach. Nobody came'),
+      },
+      {
+        label: 'Take the food',
+        gist: 'It is theirs. Nobody on these shores will come near you again',
+        does: (v) =>
+          withLog(
+            { ...fresh(stir(v, -4, 4), 4), wronged: true },
+            'Took food from the empty houses. We are not welcome here now',
+          ),
+      },
+    ],
+  },
+  trade: {
+    title: 'Trading on the beach',
+    text: () =>
+      'People have come down to the water with things to exchange. They are more curious about you than about anything you own.',
+    answers: [
+      {
+        label: 'Offer beads, bells and red caps',
+        gist: 'Costs 4 ducats if they want them. They may not',
+        can: (v) => v.money >= 4,
+        does: (v, roll) =>
+          roll < 0.75
+            ? withLog(
+                fresh(stir({ ...v, money: v.money - 4 }, 4, -4), 4),
+                'Exchanged bells and beads for food, and everyone thought they had the better of it',
+              )
+            : withLog(stir(v, 1, -2), 'They looked at our goods, laughed, and gave them back'),
+      },
+      {
+        label: 'Ask only where to find good water',
+        gist: 'Fills two casks',
+        does: (v) =>
+          withLog(
+            roomLeft(v) >= 0.5
+              ? { ...v, stores: addStores(v.stores, { good: 'water', amount: 2, day: v.day }) }
+              : v,
+            'They showed us a stream, and helped to roll the casks',
+          ),
+      },
+    ],
+  },
+  captives: {
+    title: 'Something to show the Queen',
+    text: ({ who }) =>
+      `${who} says nobody at home will believe you, and that you should take some of the people here back with you, willing or not.`,
+    cast: 'one',
+    answers: [
+      {
+        label: 'No. That is stealing people',
+        gist: 'Say why, before everyone. Those here for money will not like it',
+        does: (v, roll) =>
+          heard(v, roll, 0.15)
+            ? withLog(
+                stir(stir(v, 4, 0), -9, 0, (s) => s.want === 'money'),
+                'Refused to take anyone from their home, and most aboard agreed',
+              )
+            : withLog(
+                stir(stir(v, -3, 0), -9, 0, (s) => s.want === 'money'),
+                'Refused to take anyone from their home. There was grumbling',
+              ),
+      },
+      {
+        label: 'No, and put a guard on the boats',
+        gist: 'So that nobody tries it in the night. It shows you do not trust them',
+        does: (v, _, card) =>
+          withLog(
+            stir(stir(v, -2, 0), -10, 0, is(card.who)),
+            'Refused to take anyone from their home, and put a guard on the boats',
+          ),
+      },
+    ],
+  },
+  surf: {
+    title: 'A sailor in the surf',
+    text: ({ who }) =>
+      `${who} was swimming ashore with gifts when a wave threw them on to the beach. Strangers have picked them up, half drowned, and are carrying them towards a great fire.`,
+    cast: 'one',
+    answers: [
+      {
+        label: 'Wait and watch',
+        gist: 'They may be helping. Your people fear the worst',
+        does: (v, _, card) =>
+          withLog(
+            stir(stir(v, 5, -9), 10, 0, is(card.who)),
+            `They warmed ${nameOf(v, card.who)} by the fire, then walked them back to the sea and embraced them`,
+          ),
+      },
+      {
+        label: 'Row in with weapons',
+        gist: 'Brings them back at once, and frightens everybody',
+        does: (v, _, card) =>
+          withLog(
+            { ...stir(v, -1, 5), wronged: true },
+            `Rowed in armed. The people had only been warming ${nameOf(v, card.who)}. They ran, and will not come back`,
+          ),
+      },
+    ],
+  },
+  aground: {
+    title: 'A new coast, at night',
+    text: () =>
+      'The sea is like glass, everyone is asleep, and a boy has the tiller. Somewhere ahead in the dark you can hear surf.',
+    answers: [
+      {
+        label: 'Anchor until morning',
+        gist: 'Safe, and slow. They have waited a long time for this',
+        does: (v) => withLog(stir(v, -2, 0), 'Anchored until there was light to see by'),
+      },
+      {
+        label: 'Creep in',
+        gist: 'There may be sandbanks',
+        does: (v, roll) => {
+          if (roll > 0.45)
+            return withLog(stir(v, 4, -3), 'Crept in by night, and found a good beach at dawn');
+          const struck = { ...v, hull: clamp(v.hull - 22, 5, 100) };
+          return v.wronged || seenAshore(v).quiet
+            ? withLog(
+                use(use(stir(struck, -8, 10), 'water', 3), 'biscuit', 2),
+                'Struck a sandbank, and threw stores overboard to float her off',
+              )
+            : withLog(
+                stir(struck, -5, 2),
+                'Struck a sandbank. People came out in canoes, and saved everything aboard',
+              );
+        },
+      },
+    ],
+  },
+  lots: {
+    title: 'Nobody expects to live',
+    text: () =>
+      'The waves break over her from both sides. They want to draw lots, with a marked chickpea in a cap, for who will go on a pilgrimage if you are saved.',
+    answers: [
+      {
+        label: 'Draw lots, and draw first',
+        gist: 'Heartens everyone, while nobody is at the pumps',
+        does: (v) =>
+          withLog(
+            { ...stir(v, 5, -14), hull: clamp(v.hull - 5, 5, 100) },
+            'Drew lots for a pilgrimage. The marked chickpea came to you',
+          ),
+      },
+      {
+        label: 'Everyone back to work',
+        gist: 'Better for the ship than for the people',
+        does: (v) => withLog(stir(v, -4, 7), 'Kept everyone at work through the storm'),
+      },
+    ],
+  },
+  barrel: {
+    title: 'If she goes down',
+    text: () =>
+      'If the ship is lost tonight, everything you found is lost with her. There is time to copy part of your chart, wrap it in waxed cloth, and seal it in a barrel.',
+    answers: [
+      {
+        label: 'Throw it into the sea',
+        gist: 'Costs a cask. If you are lost, the next captain may have half your coast',
+        can: holds('water', 1),
+        does: (v) =>
+          withLog(
+            { ...use(v, 'water', 1), barrel: true },
+            'Threw a barrel overboard, and told nobody what was in it',
+          ),
+      },
+      {
+        label: 'Keep the cask',
+        gist: 'You mean to bring the chart home yourself',
+        does: (v) => withLog(v, 'Kept the chart aboard'),
+      },
+    ],
+  },
+  ballast: {
+    title: 'Too light to stand up',
+    text: () =>
+      'You have eaten and drunk so much of what was in the hold that the ship lies over in every gust, and is slow to come up.',
+    answers: [
+      {
+        label: 'Fill the empty casks from the sea',
+        gist: 'Hard, wet work for everyone',
+        does: (v) =>
+          withLog(
+            {
+              ...stir(v, 2, -4),
+              crew: stir(v, 2, -4).crew.map((s) => ({ ...s, health: clamp(s.health - 5, 5, 100) })),
+            },
+            'Filled the empty casks with sea water, and she stood up straighter',
+          ),
+      },
+      {
+        label: 'Run before the wind',
+        gist: 'Spares the people, and strains the ship',
+        does: (v) =>
+          withLog(
+            { ...stir(v, 0, 5), hull: clamp(v.hull - 9, 5, 100) },
+            'Ran before the wind until it eased',
+          ),
+      },
+    ],
+  },
+  arrest: {
+    title: 'A cold welcome',
+    text: () =>
+      'This island belongs to Portugal. Half your people went ashore to give thanks for their lives, and the captain of the island has locked them up.',
+    answers: [
+      {
+        label: 'Show your letters from the Queen',
+        gist: 'He may be impressed. If not, it will cost you',
+        does: (v, roll) =>
+          roll < 0.65
+            ? withLog(stir(v, 5, -4), 'Showed him your letters, and he let everyone go')
+            : withLog(
+                stir({ ...v, money: Math.max(0, v.money - FINE) }, 1, 3),
+                'He laughed at your letters, took what money he liked, and let everyone go',
+              ),
+      },
+      {
+        label: 'Pay what he asks',
+        gist: `${FINE} ducats`,
+        can: (v) => v.money >= FINE,
+        does: (v) => withLog(stir({ ...v, money: v.money - FINE }, 4, -2), 'Paid, and everyone was let go'),
+      },
+    ],
+  },
   demand: {
     title: 'They want to turn back',
     text: ({ who }, view) =>
@@ -611,8 +938,21 @@ export const CARD_IDS = Object.keys(CARDS) as readonly CardId[];
 /** The cards about distance and birds follow from what is really happening, not from chance alone. */
 const special = (v: Voyage): CardId | undefined => {
   const roll = (salt: number) => hash(v.seed, v.day, salt);
-  if (v.ashore === 'new')
-    return roll(SALT.card) < 0.07 && v.crew.length > 7 && !v.seen.includes('stay') ? 'stay' : undefined;
+  const unseen = (ids: readonly CardId[]) => ids.filter((id) => !v.seen.includes(id));
+  if (v.ashore === 'new') {
+    if (roll(SALT.card) < 0.07 && v.crew.length > 7 && !v.seen.includes('stay')) return 'stay';
+    if (roll(SALT.shore) > 0.4 || seenAshore(v).quiet) return undefined;
+    const meetings = unseen(v.wronged ? ['captives'] : ['village', 'trade', 'captives', 'surf']);
+    return meetings[Math.floor(roll(SALT.shoreKind) * meetings.length)];
+  }
+  if (!v.found && v.sight?.shore === 'new' && !v.seen.includes('aground') && roll(SALT.dark) < 0.4)
+    return 'aground';
+  if (v.found && v.log.some((e) => e.day === v.day - 1 && e.text === 'A storm')) {
+    const light = roomLeft(v) > SHIPS[v.ship].hold * 0.28;
+    const troubles = unseen(light ? ['lots', 'barrel', 'ballast'] : ['lots', 'barrel']);
+    if (roll(SALT.tempest) < 0.6 && troubles.length > 0)
+      return troubles[Math.floor(roll(SALT.shoreKind) * troubles.length)];
+  }
   const gap = (v.logged - v.told) / Math.max(1, v.logged);
   const sharp = v.crew.some((s) => s.skill === 'pilot' || s.skill === 'lookout');
   if (outbound(v) && v.logged > 500 && gap > 0.05 && roll(SALT.other) < gap * (sharp ? 0.16 : 0.03))
@@ -624,6 +964,16 @@ const special = (v: Voyage): CardId | undefined => {
     ? 'birds'
     : undefined;
 };
+
+/** Portuguese islands do not always welcome a Spanish ship back from the west. */
+export const greet = (v: Voyage): Voyage =>
+  v.found &&
+  (v.ashore === 'azores' || v.ashore === 'madeira') &&
+  !v.seen.includes('arrest') &&
+  v.crew.length > 3 &&
+  hash(v.seed, v.day, SALT.arrest) < 0.5
+    ? { ...v, card: { id: 'arrest' }, lastCard: v.day, seen: [...v.seen, 'arrest'] }
+    : v;
 
 const GAP = 3;
 /** Perhaps something happens today. */

@@ -7,6 +7,7 @@ import { type Atlas, chartsFrom, EMPTY, remember } from './sim/atlas.ts';
 import { nextOrder } from './sim/captain.ts';
 import { attempt } from './sim/commands.ts';
 import { known, revealed } from './sim/known.ts';
+import { landedOn } from './sim/shores.ts';
 import { courseTo, shift, turn } from './sim/sphere.ts';
 import type { Command, Voyage } from './sim/types.ts';
 import { advanceDay, createVoyage, playDay } from './sim/voyage.ts';
@@ -359,6 +360,7 @@ const story = (): string => {
       html: ending(known(voyage), {
         remarks: accountOf(voyage) ?? [],
         country: countries && cameAshoreIn(voyage, countries),
+        shores: landedOn(voyage),
       }),
     };
   return told.html;

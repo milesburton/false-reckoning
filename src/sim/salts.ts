@@ -29,4 +29,9 @@ export const SALT = {
   courage: 27,
   season: 28,
   ship: 29,
+  shore: 30,
+  shoreKind: 31,
+  dark: 32,
+  tempest: 33,
+  arrest: 34,
 } as const;

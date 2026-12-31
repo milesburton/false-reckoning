@@ -44,6 +44,8 @@ A promise to turn back is remembered. If the crew force you round, they will not
 
 In a fight, those who trust you stand with you.
 
+The game's mutinies are invented. Historians [do not agree](../history/#was-there-a-mutiny) that there was one in 1492.
+
 ## The cards
 
 Something happens every few days, and the voyage waits for your answer. Birds are drawn only when there really is unknown land
@@ -61,7 +63,7 @@ These cards rest on the abridged journal of Columbus's first voyage:
 | The wind never changes | The crew dreaded never finding "a fair wind to return to Spain" |
 | They want to turn back | The men "lost all patience" on 10 October |
 
-The other cards are made up.
+Those from new shores and the voyage home are in [the history behind it](../history/). The rest are made up.
 
 ## How automatic voyages end
 
@@ -69,14 +71,14 @@ From `node tools/voyages.ts 500`:
 
 | Captain | Get home with news | Turned back | Overthrown | Lost |
 | --- | --- | --- | --- | --- |
-| Careful, tells them a quarter less | 52% | 31% | 16% | 1% |
-| Careful, tells the truth | 51% | 30% | 18% | 1% |
-| Careful, tells them half | 45% | 36% | 18% | 2% |
-| Leaves with fewer stores | 49% | 16% | 33% | 2% |
-| Never thinks before answering | 37% | 51% | 11% | 1% |
-| Steers straight for home | 31% | 17% | 47% | 6% |
-| Answers cards by chance | 19% | 34% | 46% | 0% |
-| Careless | 0% | 3% | 94% | 3% |
+| Careful, tells them a quarter less | 54% | 32% | 13% | 1% |
+| Careful, tells the truth | 52% | 30% | 18% | 1% |
+| Careful, tells them half | 46% | 38% | 15% | 1% |
+| Leaves with fewer stores | 51% | 15% | 32% | 2% |
+| Never thinks before answering | 40% | 49% | 10% | 1% |
+| Steers straight for home | 34% | 14% | 46% | 6% |
+| Answers cards by chance | 22% | 35% | 43% | 0% |
+| Careless | 0% | 1% | 95% | 3% |
 
 These are first voyages, with no charts. The gaps between the top few captains are small enough to be partly luck. Rows may not
 add up to 100 because of rounding.

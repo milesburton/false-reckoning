@@ -1,15 +1,15 @@
 import { GOODS } from '../content/goods.ts';
 import { SKILLS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
-import { answer } from './cards.ts';
+import { answer, greet } from './cards.ts';
 import { hasSkill, onTheQuay } from './crew.ts';
-import { isEmpty } from './land.ts';
 import { withLog } from './log.ts';
 import { stir } from './mood.ts';
 import { willNotSteer } from './mutiny.ts';
 import { clamp } from './random.ts';
 import { certain } from './reckoning.ts';
 import { BERTHS, FEWEST, roomLeft } from './ship.ts';
+import { seenAshore, shoreAt } from './shores.ts';
 import { pointOf, turn } from './sphere.ts';
 import { addStores, amountOf, removeStores } from './stores.ts';
 import type { Command, Part, Voyage } from './types.ts';
@@ -40,17 +40,19 @@ const goAshore = (voyage: Voyage, why?: string): Outcome => {
     const { name, at } = PLACES[sight.town];
     const called = [...voyage.called.filter((t) => t !== sight.town), sight.town];
     return {
-      voyage: withLog(
-        { ...voyage, ashore: sight.town, truth: at, reckoning: certain(at), called },
-        `Anchored at ${name}`,
-        why,
+      voyage: greet(
+        withLog(
+          { ...voyage, ashore: sight.town, truth: at, reckoning: certain(at), called },
+          `Anchored at ${name}`,
+          why,
+        ),
       ),
     };
   }
   if (sight.shore === 'old') return no('There is no harbour on this shore');
   const at = voyage.reckoning.at;
   const first = !voyage.found;
-  const empty = isEmpty(voyage.truth);
+  const { empty, quiet } = seenAshore(voyage);
   return {
     voyage: withLog(
       {
@@ -58,10 +60,11 @@ const goAshore = (voyage: Voyage, why?: string): Outcome => {
           ? { ...stir(voyage, 22, -40), promises: [], unrest: 'quiet' as const, unrestSince: voyage.day }
           : voyage),
         ashore: 'new',
-        found: voyage.found ?? { at, day: voyage.day, ...(empty ? { empty } : {}) },
+        found: voyage.found ?? { at, day: voyage.day },
+        landings: [...voyage.landings, shoreAt(voyage.truth)],
       },
       first
-        ? `Went ashore on land that is on no chart aboard. ${empty ? 'Nobody lives here' : 'People already live here'}`
+        ? `Went ashore on land that is on no chart aboard. ${empty ? 'Nobody lives here' : quiet ? 'Nobody came to meet us' : 'People already live here'}`
         : 'Went ashore again',
       why,
     ),

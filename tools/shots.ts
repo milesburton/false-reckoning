@@ -81,7 +81,7 @@ const SHOTS: readonly Shot[] = [
   ['end-early', 1280, 800, '?seed=7&pace=20', told('home', 4)],
   ['end', 1280, 800, '?seed=7&pace=20', told('home', 11)],
   ['end-chart', 1280, 800, '?seed=7&pace=20', told('home', 10, (page) => press(page, 'Old chart'))],
-  ['end-lost', 1280, 800, '?seed=12&pace=20', told('overthrown', 11)],
+  ['end-lost', 1280, 800, '?seed=6&pace=20', told('overthrown', 11)],
   ['phone-end', 390, 844, '?seed=7&pace=20', told('home', 11)],
   ['second', 1280, 800, '?seed=8&pace=20', second],
   ['phone-second', 390, 844, '?seed=8&pace=20', second],

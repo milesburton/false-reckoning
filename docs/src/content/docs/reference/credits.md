@@ -20,9 +20,6 @@ method is described in Zhang, Bates and Reynolds (2006), *Assessment of composit
   shorter one falsified". Read in the abridged translation at the
   [Internet History Sourcebook](https://sourcebooks.web.fordham.edu/source/columbus1.asp).
 
-- Nobody lived on Bermuda until 1609: [History of Bermuda](https://en.wikipedia.org/wiki/History_of_Bermuda), Wikipedia. The game says
-  people lived everywhere else you can land. Smaller islands still have to be checked one by one, in stage 6.
-- [The people aboard](../people/) lists which event cards rest on the same journal.
-
-The captain, crew and voyage are made up. Nothing is said yet about the peoples living where the ship lands: that waits for
-checked sources in stage 6.
+- [The shores](../shores/) gives the sources for the people living where the ship lands.
+- [The history behind it](../history/) gives the sources for the event cards and the game's numbers.
+- [The people aboard](../people/) lists which other cards rest on the journal.

@@ -97,10 +97,16 @@ const withWinds = (atlas: Atlas, voyage: Voyage): readonly WindNote[] => {
 export const cameHome = (voyage: Pick<Voyage, 'ended'>): boolean =>
   voyage.ended?.how === 'home' || voyage.ended?.how === 'empty-handed';
 
-/** Adds a finished voyage. A chart must come home to be of use. A ship that does not leaves only a rumour. */
+/** Adds a finished voyage. A chart must come home to be of use. A ship that does not leaves only a rumour, unless a barrel is found. */
 export const remember = (atlas: Atlas, voyage: Voyage): Atlas => {
   const { ended, lastSeen } = voyage;
   if (!ended) return atlas;
+  const half = <T>(all: readonly T[]): readonly T[] => all.filter((_, i) => i % 2 === 0);
+  // A barrel holds what could be copied in a storm: half the coast, and none of the winds.
+  const coast =
+    !cameHome(voyage) && voyage.barrel
+      ? withCoast(atlas, { ...voyage, coast: half(voyage.coast), surveyed: half(voyage.surveyed) })
+      : atlas.coast;
   if (cameHome(voyage))
     return {
       ...atlas,
@@ -121,6 +127,7 @@ export const remember = (atlas: Atlas, voyage: Voyage): Atlas => {
     : [];
   return {
     ...atlas,
+    coast,
     voyages: atlas.voyages + 1,
     rumours: [...atlas.rumours, ...rumour].slice(-MOST_RUMOURS),
   };

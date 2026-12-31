@@ -9,6 +9,11 @@ is drawn beside the one you believed. A white line joins the two where the pilot
 **Old chart** and **Satellite** switch between the two. **Watch the voyage again** repeats it. If the picture will not load, or
 the browser has no 3D graphics, the same story is told on the old chart.
 
+## What followed
+
+For every new shore you landed on, the ending says who lived there and what happened to them after ships like yours came. It is
+always shown, however the voyage went. More, with [the sources](../shores/), is behind a fold.
+
 ## The account
 
 Each remark is worked out from the voyage as it really was. None is chosen by chance.

@@ -2,6 +2,7 @@ import { GOOD_IDS, GOODS } from '../content/goods.ts';
 import { SKILLS, TEMPERS, WANTS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
 import { SHIPS } from '../content/ships.ts';
+import { SHORES, type ShoreId } from '../content/shores.ts';
 import type { Remark } from '../sim/account.ts';
 import { type Charts, cameHome, type Rumour } from '../sim/atlas.ts';
 import { readCard } from '../sim/cards.ts';
@@ -281,7 +282,7 @@ const ashore = (view: Known, can: Can): string => {
   const hold = `<p>${view.money} ducats. Room for ${roomLeft(view).toFixed(1)} of ${SHIPS[view.ship].hold} tonnes.</p>`;
   const leave = `<h3>Set sail</h3><div class="helm">${button('SW', { type: 'setSail', course: 225 })}${button('W', { type: 'setSail', course: 270 })}${button('NW', { type: 'setSail', course: 315 })}${button('N', { type: 'setSail', course: 0 })}${button('NE', { type: 'setSail', course: 45 })}${button('E', { type: 'setSail', course: 90 })}</div><p><small>${windText(view.wind)}. You can change course at any time, or click the globe.</small></p>`;
   if (view.ashore === 'new')
-    return `<h2>An unknown shore</h2><p>${view.found?.empty ? 'Nobody lives here.' : 'People live here. What passes between you is still to be written, from checked sources.'}</p>
+    return `<h2>An unknown shore</h2><p>${escaped(view.shore?.text ?? '')}</p>${view.wronged && !view.shore?.quiet ? '<p class="warn">Word of what you did has gone ahead of you. People keep away.</p>' : ''}
       <p>Each day ashore brings aboard water and fresh food, the sick recover, and the boats chart a little more coast.</p>
       <p class="row">${button('Stay a day', { ask: 'rest' }, { className: 'main' })}${button('Throw out old water', { type: 'discard', good: 'water', amount: amountOf(view.stores, 'water') }, { disabled: !can({ type: 'discard', good: 'water', amount: 1 }) })}</p>
       ${hold}${supplies(view)}${condition(view)}${mending(can)}${people(view, can)}${leave}`;
@@ -345,7 +346,9 @@ export const welcome = (charts: Charts): string => `<h2>It is the 1490s</h2>
 /** What the next captain will have because of this voyage. */
 const legacy = (view: Known): string => {
   if (!cameHome({ ended: view.ended }))
-    return 'Your chart was lost with you. The next captain has only a rumour.';
+    return view.barrel && view.coast.length > 0
+      ? 'Your chart was lost with you, but the barrel was found. The next captain has half of the coast you drew.'
+      : 'Your chart was lost with you. The next captain has only a rumour.';
   const kept = [
     view.coast.length > 0 ? 'the coast you drew, mistakes and all' : '',
     view.winds.length > 0 ? `the winds of ${count(view.winds.length, 'day')} at sea` : '',
@@ -363,20 +366,40 @@ export interface Truth {
   readonly remarks: readonly Remark[];
   /** The country of today where she came ashore. */
   readonly country?: string | undefined;
+  /** Every new shore she came to. */
+  readonly shores: readonly ShoreId[];
 }
+/** What came after ships like this one, for each shore. Always shown, however the voyage ended. */
+const followed = (shores: readonly ShoreId[]): string =>
+  shores
+    .map((id) => {
+      const { title, followed: text, more, sources } = SHORES[id];
+      const links = sources.map(
+        ({ name, url }) =>
+          `<li><a href="${escaped(url)}" target="_blank" rel="noopener">${escaped(name)}</a></li>`,
+      );
+      const rest = `${more.map((p) => `<p>${escaped(p)}</p>`).join('')}${links.length > 0 ? `<h4>Sources</h4><ul>${links.join('')}</ul>` : ''}`;
+      return `<section class="followed"><h3>${escaped(title)}</h3><p>${escaped(text)}</p>${rest ? `<details><summary>More, and where this comes from</summary>${rest}</details>` : ''}</section>`;
+    })
+    .join('');
 /** The whole story, told once it can give nothing away. */
-export const ending = (view: Known, { remarks, country }: Truth): string => {
+export const ending = (view: Known, { remarks, country, shores }: Truth): string => {
   const list = remarks.map(
     ({ tone, text, why }) =>
       `<li class="${tone}"><b>${tone === 'good' ? '✓' : '✗'}</b><span>${escaped(text)}.${why ? `<small>${escaped(why)}.</small>` : ''}</span></li>`,
   );
   return `<h2>${escaped(view.ended?.text ?? '')}</h2>
-    <p>${view.found ? `You reached land on day ${view.found.day}` : 'You never found land'}, and the voyage ended on day ${view.day}.${country ? ` You had come ashore in <b>${escaped(countryText(country))}</b>. ${view.found?.empty ? 'Nobody lived there' : 'People already lived there'}.` : ''}</p>
+    <p>${view.found ? `You reached land on day ${view.found.day}` : 'You never found land'}, and the voyage ended on day ${view.day}.${country ? ` You had come ashore in <b>${escaped(countryText(country))}</b>.` : ''}</p>
     <p class="row">${button('Sail again', { ask: 'confirm-new' }, { className: 'main' })}${button('Watch the voyage again', { ask: 'replay' })}</p>
     ${
       list.length > 0
-        ? `<ul class="key"><li><i class="real"></i>Where you really went</li><li><i class="thought"></i>Where you thought you were</li>${view.coast.length > 0 ? '<li><i class="drawn"></i>The coast as you drew it</li>' : ''}</ul>
-    <h3>What went well, and what did not</h3><ul class="account">${list.join('')}</ul>`
+        ? `<ul class="key"><li><i class="real"></i>Where you really went</li><li><i class="thought"></i>Where you thought you were</li>${view.coast.length > 0 ? '<li><i class="drawn"></i>The coast as you drew it</li>' : ''}</ul>`
+        : ''
+    }
+    ${followed(shores)}
+    ${
+      list.length > 0
+        ? `<h3>What went well, and what did not</h3><ul class="account">${list.join('')}</ul>`
         : ''
     }
     <p>${legacy(view)}</p>`;

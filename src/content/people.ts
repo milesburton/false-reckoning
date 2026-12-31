@@ -40,7 +40,7 @@ export type Skill = 'sailor' | 'pilot' | 'carpenter' | 'cook' | 'surgeon' | 'loo
 export type Temper = 'steady' | 'bold' | 'fearful' | 'proud';
 export type Want = 'home' | 'glory' | 'money' | 'food';
 
-/** Fees are in ducats, paid once on signing. Invented: stage 6 checks what crews were paid. */
+/** Fees are in ducats, paid once on signing. Invented: no source for crews' pay good enough to use was found. */
 export const SKILLS: Readonly<
   Record<Skill, { readonly name: string; readonly fee: number; readonly use: string }>
 > = {

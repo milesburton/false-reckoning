@@ -1,4 +1,4 @@
-/** Prices are in ducats and weights are guesses for play. Stage 6 checks what ships really carried. */
+/** Prices are in ducats and weights are guesses for play. No good source for a small ship of the 1490s has been read. */
 export type GoodId = 'salt-meat' | 'biscuit' | 'fresh-food' | 'water' | 'wine' | 'timber' | 'canvas';
 export type GoodKind = 'food' | 'water' | 'wine' | 'spare';
 

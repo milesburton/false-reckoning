@@ -8,4 +8,4 @@ description: Why the voyage is not Columbus's.
 **Why.** A real voyage has a known outcome and real people. An invented one can fail.
 
 **Consequences.** People already lived in America, so the game says "reached", not "discovered". Taking or enslaving people is
-never something the player can do, and stage 6 says plainly that it happened.
+never something the player can do, and the ending says plainly that it happened.

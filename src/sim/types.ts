@@ -2,6 +2,7 @@ import type { GoodId } from '../content/goods.ts';
 import type { Skill, Temper, Want } from '../content/people.ts';
 import type { Place, TownId } from '../content/places.ts';
 import type { ShipId } from '../content/ships.ts';
+import type { ShoreId } from '../content/shores.ts';
 import type { Charts, WindNote } from './atlas.ts';
 import type { CardId } from './cards.ts';
 import type { Reckoning } from './reckoning.ts';
@@ -91,9 +92,14 @@ export interface Voyage {
   /** Where the new land was believed to be when it was first reached. */
   readonly found?: {
     readonly at: Place;
-    readonly day: number /** Nobody lived there. */;
-    readonly empty?: true;
+    readonly day: number;
   };
+  /** Each new shore she came to. It says where she really is, so only the simulation may look. */
+  readonly landings: readonly ShoreId[];
+  /** Did harm on a new shore. Word of it goes ahead of the ship. */
+  readonly wronged?: true;
+  /** A copy of the chart went overboard in a barrel. */
+  readonly barrel?: true;
   /** New coast seen, drawn where it was believed to be. */
   readonly coast: readonly Place[];
   /** The real place of each piece of `coast`. Only the simulation may look. */

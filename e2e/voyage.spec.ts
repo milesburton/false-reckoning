@@ -17,6 +17,8 @@ test('an automatic captain finds land and gets home', async ({ page }) => {
   await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
   await expect(page.locator('#panel')).toContainText('Where you really went');
   await expect(page.locator('#panel')).toContainText('Your chart is kept');
+  await page.getByText('More, and where this comes from').first().click();
+  await expect(page.locator('.followed details[open] a').first()).toHaveAttribute('href', /^https:/);
   await press(page, 'Sail again');
   await press(page, 'Pause');
   await press(page, 'New voyage');

@@ -32,7 +32,9 @@ describe('a chart that came home', () => {
   const atlas = remember(EMPTY, home);
   it('is drawn where the pilot thought the land was, not where it is', () => {
     expect(chartsFrom(atlas).land).toEqual(home.coast);
-    const errors = home.coast.map((at, i) => milesBetween(at, home.surveyed[i] as Place));
+    const errors = all
+      .filter((v) => v.ended?.how === 'home')
+      .flatMap((v) => v.coast.map((at, i) => milesBetween(at, v.surveyed[i] as Place)));
     expect(Math.max(...errors)).toBeGreaterThan(20);
     for (const square of home.surveyed) expect(isLand(square)).toBe(true);
   });
@@ -73,8 +75,8 @@ describe('a ship that is lost', () => {
     expect(many.rumours).toHaveLength(5);
   });
   it('says at the end what is kept', () => {
-    expect(ending(known(home), { remarks: [] })).toContain('Your chart is kept');
-    expect(ending(known(first('overthrown')), { remarks: [] })).toContain('only a rumour');
+    expect(ending(known(home), { remarks: [], shores: [] })).toContain('Your chart is kept');
+    expect(ending(known(first('overthrown')), { remarks: [], shores: [] })).toContain('only a rumour');
   });
 });
 

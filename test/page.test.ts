@@ -30,7 +30,7 @@ describe('panels', () => {
   it('tell the ending', () => {
     let voyage = createVoyage(5, true);
     while (!voyage.ended) voyage = playDay(voyage);
-    const html = ending(known(voyage), { remarks: accountOf(voyage) ?? [], country: 'Bahamas' });
+    const html = ending(known(voyage), { remarks: accountOf(voyage) ?? [], country: 'Bahamas', shores: [] });
     expect(html).toContain('what is now the Bahamas');
     expect(html).toContain('miles a day');
     expect(html).toContain('Sail again');

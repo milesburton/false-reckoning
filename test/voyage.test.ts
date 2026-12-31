@@ -126,7 +126,7 @@ describe('what is known', () => {
     const view = known(lost);
     expect(view.sight).toBeUndefined();
     expect(JSON.stringify(view)).not.toContain(JSON.stringify(lost.truth[1]));
-    for (const key of ['truth', 'trueTrack', 'seed']) expect(view).not.toHaveProperty(key);
+    for (const key of ['truth', 'trueTrack', 'landings', 'seed']) expect(view).not.toHaveProperty(key);
   });
   it('is revealed only at the end', () => {
     expect(revealed(lost)).toBeUndefined();
@@ -182,8 +182,8 @@ describe('whole voyages', () => {
       '',
       '{}',
       'null',
-      '{"version":3,"voyage":{}}',
-      serialise(createVoyage(1)).replace('"version":3', '"version":99'),
+      '{"version":4,"voyage":{}}',
+      serialise(createVoyage(1)).replace('"version":4', '"version":99'),
     ])
       expect(deserialise(text)).toBeUndefined();
   });

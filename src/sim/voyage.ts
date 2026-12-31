@@ -41,6 +41,7 @@ export const createVoyage = (seed: number, auto = false, charts: Charts = NO_CHA
     coast: [],
     surveyed: [],
     coastDoubt: 0,
+    landings: [],
     winds: [],
     money: SHIPS[ship].purse,
     hull: 100,
@@ -205,7 +206,9 @@ const gather = (voyage: Voyage): Voyage => {
     const amount = Math.min(most, Math.floor(roomLeft(v) / tonnes));
     return amount > 0 ? { ...v, stores: addStores(v.stores, { good, amount, day: v.day }) } : v;
   };
-  return add(add(voyage, 'water', WATER_ASHORE, 0.25), 'fresh-food', FOOD_ASHORE, 0.06);
+  const watered = add(voyage, 'water', WATER_ASHORE, 0.25);
+  // Nobody shows them where to look for food once they have done harm.
+  return voyage.wronged ? watered : add(watered, 'fresh-food', FOOD_ASHORE, 0.06);
 };
 
 const rain = (voyage: Voyage): Voyage =>
