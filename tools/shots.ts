@@ -53,6 +53,14 @@ const swing = (right: number, down: number, closer: number) => async (page: Page
   await page.mouse.move(x + right, y + down, { steps: 6 });
   await page.mouse.up();
 };
+/** Sails to the end, then waits for the telling to get so far. */
+const told = (how: string, seconds: number, then?: (page: Page) => Promise<void>) => async (page: Page) => {
+  await press(page, 'Watch an automatic captain');
+  await page.waitForSelector(`body[data-ended="${how}"]`, { timeout: 90_000 });
+  await press(page, 'Automatic');
+  await page.waitForTimeout(seconds * 1000);
+  await then?.(page);
+};
 type Shot = readonly [string, number, number, string, (page: Page) => Promise<void>];
 const FAST = '?seed=7&pace=20';
 const SHOTS: readonly Shot[] = [
@@ -70,16 +78,11 @@ const SHOTS: readonly Shot[] = [
       await press(page, 'Automatic');
     },
   ],
-  [
-    'end',
-    1280,
-    800,
-    '?seed=8&pace=20',
-    async (page) => {
-      await press(page, 'Watch an automatic captain');
-      await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
-    },
-  ],
+  ['end-early', 1280, 800, '?seed=7&pace=20', told('home', 4)],
+  ['end', 1280, 800, '?seed=7&pace=20', told('home', 11)],
+  ['end-chart', 1280, 800, '?seed=7&pace=20', told('home', 10, (page) => press(page, 'Old chart'))],
+  ['end-lost', 1280, 800, '?seed=12&pace=20', told('overthrown', 11)],
+  ['phone-end', 390, 844, '?seed=7&pace=20', told('home', 11)],
   ['second', 1280, 800, '?seed=8&pace=20', second],
   ['phone-second', 390, 844, '?seed=8&pace=20', second],
   ['africa', 1280, 800, FAST, swing(-330, -60, -1)],

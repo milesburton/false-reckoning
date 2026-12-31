@@ -14,4 +14,5 @@ works without a 3D graphics chip, and stays at 60 frames a second with the proce
 - Land that runs over the edge has to be cut there and closed along the rim. `outlinesOf` in `src/view/globe.ts` does this,
   and relies on coastlines running clockwise, as Natural Earth's do.
 - A steady compass course is a curve on a globe, so courses are drawn in short steps.
-- The satellite picture in stage 5 does need 3D graphics. It can lie underneath, seen from the same place.
+- The satellite picture at the end does need 3D graphics. `src/view/earth.ts` works out the same view in a small shader, and the
+  result is laid over the paper and under the ink.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { accountOf } from '../src/sim/account.ts';
 import { attempt } from '../src/sim/commands.ts';
 import { known } from '../src/sim/known.ts';
 import type { Command, Voyage } from '../src/sim/types.ts';
@@ -29,7 +30,10 @@ describe('panels', () => {
   it('tell the ending', () => {
     let voyage = createVoyage(5, true);
     while (!voyage.ended) voyage = playDay(voyage);
-    expect(ending(known(voyage), 300)).toContain('300 miles out');
+    const html = ending(known(voyage), { remarks: accountOf(voyage) ?? [], country: 'Bahamas' });
+    expect(html).toContain('what is now the Bahamas');
+    expect(html).toContain('miles a day');
+    expect(html).toContain('Sail again');
   });
   it('escape text', () => {
     expect(escaped('<b>"&\'')).toBe('&lt;b&gt;&quot;&amp;&#39;');

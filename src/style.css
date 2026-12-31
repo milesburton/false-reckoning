@@ -74,13 +74,6 @@ canvas {
   transform: translate(-50%, -50%);
   box-shadow: 0 6px 30px rgb(58 36 24 / 35%);
 }
-body[data-ended]:not([data-ended=""]) #card {
-  top: auto;
-  right: 12px;
-  bottom: 34px;
-  left: auto;
-  transform: none;
-}
 body[data-ended]:not([data-ended=""]) #log {
   display: none;
 }
@@ -93,13 +86,17 @@ body[data-ended]:not([data-ended=""]) #log {
   align-items: flex-end;
   gap: 5px;
 }
-#build {
+#build,
+#credit {
   padding: 0 6px;
   color: #e6cf9d;
   background: rgb(51 37 27 / 75%);
   position: fixed;
   right: 12px;
   bottom: 5px;
+}
+#credit {
+  bottom: 34px;
 }
 h1,
 h2,
@@ -319,6 +316,41 @@ td.row {
   display: block;
   padding: 2px 10px;
 }
+.key,
+.account {
+  padding: 0;
+  list-style: none;
+}
+.key i {
+  display: inline-block;
+  width: 2.2rem;
+  margin-right: 8px;
+  vertical-align: middle;
+  border-top: 3px solid #d8432a;
+}
+.key .drawn {
+  height: 10px;
+  background: #f0c766;
+  border: 1px solid var(--edge);
+}
+.key .thought {
+  border-top: 3px dotted var(--ink);
+}
+.account li {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid #d9c493;
+}
+.account b {
+  color: #4b5c1c;
+}
+.account .bad b {
+  color: #a5281b;
+}
+.account small {
+  display: block;
+}
 .result {
   font-size: 1.15rem;
 }
@@ -342,6 +374,12 @@ td.row {
     top: auto;
     bottom: calc(48dvh + 8px);
     flex-direction: row-reverse;
+  }
+  #credit {
+    right: auto;
+    bottom: calc(48dvh + 8px);
+    left: 8px;
+    max-width: 45vw;
   }
   #log,
   #build {

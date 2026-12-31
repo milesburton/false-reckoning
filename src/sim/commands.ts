@@ -3,6 +3,7 @@ import { SKILLS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
 import { answer } from './cards.ts';
 import { hasSkill, onTheQuay } from './crew.ts';
+import { isEmpty } from './land.ts';
 import { withLog } from './log.ts';
 import { stir } from './mood.ts';
 import { willNotSteer } from './mutiny.ts';
@@ -49,6 +50,7 @@ const goAshore = (voyage: Voyage, why?: string): Outcome => {
   if (sight.shore === 'old') return no('There is no harbour on this shore');
   const at = voyage.reckoning.at;
   const first = !voyage.found;
+  const empty = isEmpty(voyage.truth);
   return {
     voyage: withLog(
       {
@@ -56,10 +58,10 @@ const goAshore = (voyage: Voyage, why?: string): Outcome => {
           ? { ...stir(voyage, 22, -40), promises: [], unrest: 'quiet' as const, unrestSince: voyage.day }
           : voyage),
         ashore: 'new',
-        found: voyage.found ?? { at, day: voyage.day },
+        found: voyage.found ?? { at, day: voyage.day, ...(empty ? { empty } : {}) },
       },
       first
-        ? 'Went ashore on land that is on no chart aboard. People already live here'
+        ? `Went ashore on land that is on no chart aboard. ${empty ? 'Nobody lives here' : 'People already live here'}`
         : 'Went ashore again',
       why,
     ),

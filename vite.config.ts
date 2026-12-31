@@ -23,7 +23,7 @@ export default defineConfig({
     testTimeout: 60_000,
     include: ['test/**/*.test.ts'],
     coverage: {
-      include: ['src/sim/**', 'src/view/projection.ts', 'src/ui/panels.ts', 'src/storage.ts'],
+      include: ['src/sim/**', 'src/view/globe.ts', 'src/ui/panels.ts', 'src/storage.ts'],
       thresholds: { lines: 85, functions: 85 },
     },
   },

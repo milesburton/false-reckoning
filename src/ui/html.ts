@@ -18,7 +18,10 @@ export type Ask =
         | 'carry-on'
         | 'closer'
         | 'further'
-        | 'find-ship';
+        | 'find-ship'
+        | 'satellite'
+        | 'old-chart'
+        | 'replay';
     };
 
 const ENTITIES: Readonly<Record<string, string>> = {

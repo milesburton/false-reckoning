@@ -27,10 +27,21 @@ const vectors = (ring: Ring): readonly Vector[] =>
 const OLD_WORLD = [...LAND.filter((ring) => !isUnknown(ring)), ...farRings.filter(isLake)].map(vectors);
 const WHOLE_WORLD = [...LAND, ...farRings].map(vectors);
 
+export interface Reveal {
+  /** The satellite picture in this view, if there is one, and how far it has faded in, from 0 to 1. */
+  readonly earth: CanvasImageSource | undefined;
+  readonly share: number;
+  /** How much of the real track has been drawn, from 0 to 1. */
+  readonly told: number;
+  /** The step at which the pilot was most wrong. */
+  readonly worst: { readonly step: number; readonly miles: number };
+}
 export interface Picture {
   readonly view: Known;
   /** Only given once the voyage is over. */
   readonly truth: readonly Place[] | undefined;
+  /** The end of a voyage, or nothing before it. */
+  readonly reveal?: Reveal | undefined;
   /** Where the pointer is, when it can set a course. */
   readonly aim: Place | undefined;
 }
@@ -144,14 +155,16 @@ const label = (
   text: string,
   right: number,
   down: number,
+  bright = false,
 ): void => {
   if (!spot) return;
   const [x, y] = [spot[0] + right, spot[1] + down];
   pen.font = LETTERS;
-  pen.lineWidth = 4;
-  pen.strokeStyle = PAPER;
+  pen.lineWidth = bright ? 3 : 4;
+  pen.lineJoin = 'round';
+  pen.strokeStyle = bright ? 'rgba(8,16,34,.8)' : PAPER;
   pen.strokeText(text, x, y);
-  pen.fillStyle = INK;
+  pen.fillStyle = bright ? '#fff6dc' : INK;
   pen.fillText(text, x, y);
 };
 
@@ -228,6 +241,24 @@ const smudge = (pen: CanvasRenderingContext2D, frame: Frame, { reckoning, doubt 
   pen.stroke();
 };
 
+/** Joins where she was to where she was thought to be, at the worst of it. Says where its label should go. */
+const drawWorst = (
+  pen: CanvasRenderingContext2D,
+  frame: Frame,
+  believed: readonly Place[],
+  real: readonly Place[],
+  { worst }: Reveal,
+  bright: boolean,
+): readonly { readonly spot: readonly [number, number]; readonly name: string }[] => {
+  const [a, b] = [real[worst.step], believed[worst.step]];
+  if (!a || !b || worst.miles < 60) return [];
+  pen.strokeStyle = bright ? '#ffffff' : INK;
+  pen.lineWidth = 1.6;
+  line(pen, frame, [a, b]);
+  const spot = project(frame, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+  return spot ? [{ spot, name: `${Math.round(worst.miles / 10) * 10} miles out` }] : [];
+};
+
 const disc = (pen: CanvasRenderingContext2D, { middle, radius }: Frame, more = 0): void => {
   pen.beginPath();
   pen.arc(...middle, radius + more, 0, Math.PI * 2);
@@ -254,7 +285,7 @@ const shade = (pen: CanvasRenderingContext2D, frame: Frame): void => {
 export const drawChart = (
   pen: CanvasRenderingContext2D,
   frame: Frame,
-  { view, truth, aim }: Picture,
+  { view, truth, aim, reveal }: Picture,
 ): void => {
   pen.fillStyle = '#33251b';
   pen.fillRect(0, 0, frame.width, frame.height);
@@ -278,6 +309,15 @@ export const drawChart = (
     inked(pen, frame, view.coast, '#cfa869', INK);
   }
   shade(pen, frame);
+  const lit = reveal?.earth ? reveal.share : 0;
+  const bright = lit > 0.5;
+  if (reveal?.earth && lit > 0) {
+    pen.globalAlpha = lit;
+    pen.drawImage(reveal.earth, 0, 0, frame.width, frame.height);
+    pen.globalAlpha = 1;
+    // The coast as it was drawn aboard, laid over the coast as it is.
+    inked(pen, frame, view.coast, 'transparent', `rgba(255,214,120,${0.75 * lit})`);
+  }
   if (!truth && !view.ended) {
     drawWinds(pen, frame, view);
     drawRumours(pen, frame, view);
@@ -289,6 +329,18 @@ export const drawChart = (
     if (nearest) label(pen, project(frame, nearest), 'Land', -12, 20);
   }
 
+  pen.lineWidth = bright ? 2 : 1.6;
+  pen.strokeStyle = bright ? '#fff0c4' : INK;
+  pen.setLineDash([3, 5]);
+  line(pen, frame, view.track);
+  pen.setLineDash([]);
+  const so = truth?.slice(0, Math.max(1, Math.ceil(truth.length * (reveal?.told ?? 1))));
+  if (so) {
+    pen.lineWidth = 2.6;
+    pen.strokeStyle = bright ? '#ff5a3c' : '#a5281b';
+    line(pen, frame, so);
+  }
+  const worst = reveal && so ? drawWorst(pen, frame, view.track, so, reveal, bright) : [];
   const spots = TOWN_IDS.flatMap((id) => {
     const spot = project(frame, PLACES[id].at);
     return spot ? [{ spot, name: PLACES[id].name.split(',')[0] as string }] : [];
@@ -300,32 +352,21 @@ export const drawChart = (
     x + 4,
     y + 4,
   ]);
-  for (const { spot, name } of spots) {
+  for (const { spot, name } of [...worst, ...spots]) {
     const free = spotFor(spot, pen.measureText(name).width, taken);
     if (!free) continue;
-    label(pen, free.at, name, 0, 0);
+    label(pen, free.at, name, 0, 0, bright);
     taken.push(free.box);
   }
-  pen.fillStyle = '#8c2f22';
+  pen.fillStyle = bright ? '#ff9d7a' : '#8c2f22';
   for (const { spot } of spots) {
     pen.beginPath();
     pen.arc(...spot, 3.5, 0, 7);
     pen.fill();
   }
 
-  pen.strokeStyle = INK;
-  pen.lineWidth = 1.6;
-  pen.setLineDash([3, 5]);
-  line(pen, frame, view.track);
-  pen.setLineDash([]);
-  if (truth) {
-    pen.strokeStyle = '#a5281b';
-    pen.lineWidth = 2.4;
-    line(pen, frame, truth);
-  }
-
-  const { at } = view.reckoning;
-  if (!view.ashore || view.ashore === 'new') smudge(pen, frame, view);
+  const at = so && so.length < (truth?.length ?? 0) ? (so.at(-1) as Place) : view.reckoning.at;
+  if (!truth && (!view.ashore || view.ashore === 'new')) smudge(pen, frame, view);
   if (aim) {
     pen.strokeStyle = '#2f5d6b';
     pen.lineWidth = 1.6;

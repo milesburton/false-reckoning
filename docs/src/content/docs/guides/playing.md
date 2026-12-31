@@ -15,7 +15,7 @@ description: How to sail, and what to watch.
 
 The game pauses when something needs you: land, a storm, a death, or a course that is barred.
 
-When the voyage ends, a red line shows where you really went.
+When the voyage ends, [the satellite Earth](../../reference/ending/) shows where you really went, and what went well or badly.
 
 ## The globe
 

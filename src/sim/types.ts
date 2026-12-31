@@ -89,7 +89,11 @@ export interface Voyage {
   /** Land stopped her today. */
   readonly barred: boolean;
   /** Where the new land was believed to be when it was first reached. */
-  readonly found?: { readonly at: Place; readonly day: number };
+  readonly found?: {
+    readonly at: Place;
+    readonly day: number /** Nobody lived there. */;
+    readonly empty?: true;
+  };
   /** New coast seen, drawn where it was believed to be. */
   readonly coast: readonly Place[];
   /** The real place of each piece of `coast`. Only the simulation may look. */

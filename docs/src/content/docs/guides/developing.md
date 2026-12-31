@@ -8,7 +8,7 @@ description: Running, testing and looking at the game.
 | `npm run dev -- --port 4640` | Runs the game and reloads it as you edit |
 | `npm run check` | Lint, types and tests. Runs before every commit |
 | `npm run test:e2e` | Plays the built game in a browser |
-| `npm run assets` | Downloads the coastlines, checks them, and fetches the winds. The winds can take half an hour, but finished pieces are kept |
+| `npm run assets` | Downloads the coastlines, checks them, and fetches the satellite picture and the winds. The winds can take half an hour, but finished pieces are kept |
 | `node tools/shots.ts <url> <folder>` | Takes pictures of every screen, on a laptop and a phone |
 | `node tools/voyages.ts 500` | Sails 500 voyages with each kind of captain and reports how they went |
 

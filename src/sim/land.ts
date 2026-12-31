@@ -95,5 +95,7 @@ export const landNear = ([lat, lon]: Place, squares = 4): readonly Place[] => {
 
 /** West of this is unknown to anybody in Europe in the game. */
 export const isNew = ([lat, lon]: Place): boolean => lon < -34 || (lat > 59 && lon < -25);
+/** Bermuda, where nobody lived. Other small islands are to be checked in stage 6. */
+export const isEmpty = ([lat, lon]: Place): boolean => lat > 31.5 && lat < 33.2 && lon > -66 && lon < -63.5;
 /** The coast of Spain and Portugal, where a returning ship is home. */
 export const isHome = ([lat, lon]: Place): boolean => lat > 35.9 && lat < 44.5 && lon > -11 && lon < -5.5;

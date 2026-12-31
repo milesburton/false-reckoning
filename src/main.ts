@@ -1,17 +1,20 @@
 import './style.css';
+import earthPicture from './assets/earth.webp';
 import { APP_NAME } from './config.ts';
 import type { Place } from './content/places.ts';
+import { accountOf, type Countries, cameAshoreIn, worstError } from './sim/account.ts';
 import { type Atlas, chartsFrom, EMPTY, remember } from './sim/atlas.ts';
 import { nextOrder } from './sim/captain.ts';
 import { attempt } from './sim/commands.ts';
 import { known, revealed } from './sim/known.ts';
-import { courseTo, milesBetween, shift, turn } from './sim/sphere.ts';
+import { courseTo, shift, turn } from './sim/sphere.ts';
 import type { Command, Voyage } from './sim/types.ts';
 import { advanceDay, createVoyage, playDay } from './sim/voyage.ts';
 import { createSaves } from './storage.ts';
 import { type Ask, show } from './ui/html.ts';
 import { bar, cardText, ending, logList, lookButtons, panel, resultText, welcome } from './ui/panels.ts';
-import { drawChart } from './view/chart.ts';
+import { drawChart, type Reveal } from './view/chart.ts';
+import { type Earth, loadEarth } from './view/earth.ts';
 import {
   between,
   type Camera,
@@ -39,13 +42,19 @@ const [canvas, lookBox, barBox, panelBox, logBox, card] = [
 ];
 const pen = canvas.getContext('2d') as CanvasRenderingContext2D;
 document.title = APP_NAME;
+const credit = find<HTMLElement>('#credit');
 find('#build').textContent = `${__BUILD_DATE__.slice(0, 10)} · ${__BUILD_COMMIT__}`;
 
 const query = new URLSearchParams(location.search);
 const asked = Number(query.get('seed'));
 /** Seconds for a day at normal speed. */
 const DAY = 3 / Math.max(1, Number(query.get('pace')) || 1);
-const REST = 12;
+const REST = 25;
+/** Seconds for the satellite picture to appear, and then for the real track to be drawn. */
+const FADE = 2.5;
+const TELL = 7;
+/** Seconds to wait for the picture before going on without it. */
+const PATIENCE = 5;
 const freshSeed = () => asked || Math.floor(Math.random() * 1e9);
 const saves = createSaves(() => localStorage);
 const saved = asked ? undefined : saves.load();
@@ -70,6 +79,12 @@ const page = {
   camera: undefined as Camera | undefined,
   chosen: undefined as Camera | undefined,
   room: { width: 0, height: 0, left: 0, top: 0, bottom: 0 } as Room,
+  /** Seconds since the end of the voyage was first shown. */
+  /** Seconds spent waiting for the picture. */
+  waited: 0,
+  told: saved?.ended ? FADE + TELL : 0,
+  satellite: true,
+  share: saved?.ended ? 1 : 0,
   /** The panels need writing again, or only the globe. */
   dirty: true,
   moved: true,
@@ -79,7 +94,36 @@ const keep = (atlas: Atlas): void => {
   page.atlas = atlas;
   if (!asked) saves.saveAtlas(atlas);
 };
+/** The satellite picture and the borders of today, fetched only when land is found or the voyage ends. */
+const extras = {
+  asked: false,
+  earth: undefined as Earth | undefined,
+  failed: false,
+  countries: undefined as Countries | undefined,
+};
+const fetchExtras = (): void => {
+  if (extras.asked) return;
+  extras.asked = true;
+  const refresh = () => {
+    page.dirty = true;
+  };
+  loadEarth(earthPicture)
+    .then((earth) => {
+      extras.earth = earth;
+    })
+    .catch(() => {
+      extras.failed = true;
+    })
+    .finally(refresh);
+  import('./content/countries.json')
+    .then((file) => {
+      extras.countries = file.default;
+    })
+    .catch(() => {})
+    .finally(refresh);
+};
 const change = (voyage: Voyage): void => {
+  if (voyage.found || voyage.ended) fetchExtras();
   if (voyage.ended && !page.voyage.ended) keep(remember(page.atlas, voyage));
   page.voyage = voyage;
   page.dirty = true;
@@ -104,6 +148,9 @@ const begin = (auto: boolean): void => {
     news: '',
     problem: '',
     chosen: undefined,
+    told: 0,
+    share: 0,
+    satellite: true,
   });
 };
 /** Things a captain would want to be woken for. */
@@ -176,6 +223,13 @@ const ask = (request: Ask): void => {
       return;
     case 'find-ship':
       page.chosen = undefined;
+      return;
+    case 'satellite':
+    case 'old-chart':
+      page.satellite = request.ask === 'satellite';
+      return;
+    case 'replay':
+      Object.assign(page, { told: 0, share: 0, satellite: true, chosen: undefined });
       return;
     case 'stock':
       stock();
@@ -291,27 +345,46 @@ addEventListener('resize', () => {
   page.dirty = true;
 });
 
+/** Slow to work out, so it is kept until the voyage or the borders change. */
+let told:
+  | { readonly voyage: Voyage; readonly countries: Countries | undefined; readonly html: string }
+  | undefined;
+const story = (): string => {
+  const { voyage } = page;
+  const { countries } = extras;
+  if (told?.voyage !== voyage || told.countries !== countries)
+    told = {
+      voyage,
+      countries,
+      html: ending(known(voyage), {
+        remarks: accountOf(voyage) ?? [],
+        country: countries && cameAshoreIn(voyage, countries),
+      }),
+    };
+  return told.html;
+};
+
 const draw = (): void => {
   const { voyage, started, asking, running, speed } = page;
   const view = known(voyage);
-  const truth = revealed(voyage);
   const can = (command: Command) => 'voyage' in attempt(voyage, command);
   const [width, height] = [innerWidth, innerHeight];
   show(barBox, bar(view, APP_NAME, { speed, running, asking }));
   show(
     panelBox,
-    `${page.problem ? `<p class="warn" role="status">${page.problem}.</p>` : ''}${panel(view, started && !voyage.auto ? can : () => false)}`,
+    voyage.ended
+      ? story()
+      : `${page.problem ? `<p class="warn" role="status">${page.problem}.</p>` : ''}${panel(view, started && !voyage.auto ? can : () => false)}`,
   );
   show(logBox, logList(view));
-  show(lookBox, lookButtons(page.chosen !== undefined));
-  const worst = truth?.reduce(
-    (most, place, i) => Math.max(most, milesBetween(place, voyage.track[i] ?? place)),
-    0,
+  show(
+    lookBox,
+    lookButtons(page.chosen !== undefined, voyage.ended && extras.earth ? page.satellite : undefined),
   );
   const says = !started
     ? welcome(voyage.charts)
     : voyage.ended
-      ? ending(view, worst)
+      ? ''
       : page.news && !voyage.auto
         ? resultText(page.news)
         : cardText(view);
@@ -336,6 +409,25 @@ const draw = (): void => {
   });
 };
 
+/** Where the telling of the end has got to. Nothing before the voyage is over. */
+const revealAt = (frame: Frame, ratio: number, seconds: number): Reveal | undefined => {
+  if (!page.voyage.ended) return undefined;
+  const { earth, failed } = extras;
+  page.waited = earth || failed ? PATIENCE : page.waited + seconds;
+  if (page.waited >= PATIENCE) page.told += seconds;
+  if (calm.matches) page.told = FADE + TELL;
+  const wanted = page.satellite && earth ? 1 : 0;
+  const step = calm.matches ? 1 : seconds / FADE;
+  page.share += Math.max(-step, Math.min(step, wanted - page.share));
+  if (page.told < FADE + TELL || page.share !== wanted) page.moved = true;
+  return {
+    earth: page.share > 0 ? earth?.draw(frame, ratio) : undefined,
+    share: page.share,
+    told: Math.min(1, Math.max(0, (page.told - FADE) / TELL)),
+    worst: worstError(page.voyage),
+  };
+};
+
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const drawGlobe = (seconds: number): void => {
   const { voyage, room } = page;
@@ -348,10 +440,14 @@ const drawGlobe = (seconds: number): void => {
   const [wide, high] = [Math.round(room.width * ratio), Math.round(room.height * ratio)];
   if (canvas.width !== wide || canvas.height !== high) Object.assign(canvas, { width: wide, height: high });
   pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-  drawChart(pen, page.frame, { view: known(voyage), truth: revealed(voyage), aim: page.aim });
+  const reveal = revealAt(page.frame, ratio, seconds);
+  drawChart(pen, page.frame, { view: known(voyage), truth: revealed(voyage), aim: page.aim, reveal });
+  document.body.dataset.shown = reveal ? `${page.share.toFixed(1)} ${reveal.told.toFixed(1)}` : '';
+  credit.hidden = page.share === 0;
   document.body.dataset.looking = page.camera.at.map((n) => n.toFixed(1)).join(' ');
 };
 
+if (page.voyage.ended) fetchExtras();
 let last = performance.now();
 const tick = (now: number): void => {
   const seconds = Math.min(0.25, (now - last) / 1000);

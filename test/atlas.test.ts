@@ -73,8 +73,8 @@ describe('a ship that is lost', () => {
     expect(many.rumours).toHaveLength(5);
   });
   it('says at the end what is kept', () => {
-    expect(ending(known(home), 0)).toContain('Your chart is kept');
-    expect(ending(known(first('overthrown')), 0)).toContain('only a rumour');
+    expect(ending(known(home), { remarks: [] })).toContain('Your chart is kept');
+    expect(ending(known(first('overthrown')), { remarks: [] })).toContain('only a rumour');
   });
 });
 

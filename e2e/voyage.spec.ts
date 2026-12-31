@@ -15,8 +15,8 @@ test('an automatic captain finds land and gets home', async ({ page }) => {
   await press(page, 'Watch an automatic captain');
   await page.waitForSelector('body[data-found="yes"]', { timeout: 60_000 });
   await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
-  await expect(page.locator('#card')).toContainText('where you really went');
-  await expect(page.locator('#card')).toContainText('Your chart is kept');
+  await expect(page.locator('#panel')).toContainText('Where you really went');
+  await expect(page.locator('#panel')).toContainText('Your chart is kept');
   await press(page, 'Sail again');
   await press(page, 'Pause');
   await press(page, 'New voyage');
@@ -142,4 +142,36 @@ test('two fingers zoom on a phone, and a tap steers', async ({ browser }) => {
   await expect.poll(() => steering(page)).not.toBe(course);
   expect(errors).toEqual([]);
   await context.close();
+});
+
+const shown = (page: Page) => page.evaluate(() => document.body.dataset.shown);
+
+test('the end is told on the satellite picture, and the old chart comes back on request', async ({
+  page,
+}) => {
+  const errors = await open(page, '/?seed=8&pace=40');
+  await press(page, 'Watch an automatic captain');
+  await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
+  await press(page, 'Automatic');
+  await expect.poll(() => shown(page), { timeout: 30_000 }).toBe('1.0 1.0');
+  await expect(page.locator('#credit')).toHaveText('Satellite picture: NASA Earth Observatory');
+  await expect(page.locator('#panel')).toContainText('what is now');
+  await press(page, 'Old chart');
+  await expect.poll(() => shown(page)).toBe('0.0 1.0');
+  await expect(page.locator('#credit')).toBeHidden();
+  await press(page, 'Watch the voyage again');
+  await expect.poll(() => shown(page)).not.toBe('0.0 1.0');
+  expect(errors).toEqual([]);
+});
+
+test('the end is still told when the picture cannot be fetched', async ({ page }) => {
+  await page.route('**/earth*.webp', (route) => route.abort());
+  const errors = await open(page, '/?seed=8&pace=40');
+  await press(page, 'Watch an automatic captain');
+  await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
+  await press(page, 'Automatic');
+  await expect.poll(() => shown(page), { timeout: 30_000 }).toBe('0.0 1.0');
+  await expect(page.getByRole('button', { name: 'Satellite' })).toHaveCount(0);
+  await expect(page.locator('#panel')).toContainText('What went well');
+  expect(errors).toEqual([]);
 });

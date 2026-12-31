@@ -21,7 +21,7 @@
     "coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test",
-    "assets": "node tools/fetch-chart.ts && node tools/fetch-winds.ts",
+    "assets": "node tools/fetch-chart.ts && node tools/fetch-earth.ts && node tools/fetch-winds.ts",
     "prepare": "husky"
   },
   "devDependencies": {
@@ -32,6 +32,7 @@
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "husky": "^9.1.7",
+    "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

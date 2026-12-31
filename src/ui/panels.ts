@@ -2,6 +2,7 @@ import { GOOD_IDS, GOODS } from '../content/goods.ts';
 import { SKILLS, TEMPERS, WANTS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
 import { SHIPS } from '../content/ships.ts';
+import type { Remark } from '../sim/account.ts';
 import { type Charts, cameHome, type Rumour } from '../sim/atlas.ts';
 import { readCard } from '../sim/cards.ts';
 import { priceIn } from '../sim/commands.ts';
@@ -280,7 +281,7 @@ const ashore = (view: Known, can: Can): string => {
   const hold = `<p>${view.money} ducats. Room for ${roomLeft(view).toFixed(1)} of ${SHIPS[view.ship].hold} tonnes.</p>`;
   const leave = `<h3>Set sail</h3><div class="helm">${button('SW', { type: 'setSail', course: 225 })}${button('W', { type: 'setSail', course: 270 })}${button('NW', { type: 'setSail', course: 315 })}${button('N', { type: 'setSail', course: 0 })}${button('NE', { type: 'setSail', course: 45 })}${button('E', { type: 'setSail', course: 90 })}</div><p><small>${windText(view.wind)}. You can change course at any time, or click the globe.</small></p>`;
   if (view.ashore === 'new')
-    return `<h2>An unknown shore</h2><p>People live here. What passes between you is still to be written, from checked sources.</p>
+    return `<h2>An unknown shore</h2><p>${view.found?.empty ? 'Nobody lives here.' : 'People live here. What passes between you is still to be written, from checked sources.'}</p>
       <p>Each day ashore brings aboard water and fresh food, the sick recover, and the boats chart a little more coast.</p>
       <p class="row">${button('Stay a day', { ask: 'rest' }, { className: 'main' })}${button('Throw out old water', { type: 'discard', good: 'water', amount: amountOf(view.stores, 'water') }, { disabled: !can({ type: 'discard', good: 'water', amount: 1 }) })}</p>
       ${hold}${supplies(view)}${condition(view)}${mending(can)}${people(view, can)}${leave}`;
@@ -290,12 +291,7 @@ const ashore = (view: Known, can: Can): string => {
     <p class="row">${button('Hire and buy as advised', { ask: 'stock' })}${button('Rest a day', { ask: 'rest' })}</p>${quay(view, can)}<h3>Stores</h3>${shop(view, can)}${condition(view)}${mending(can)}${people(view, can)}${leave}`;
 };
 
-export const panel = (view: Known, can: Can): string =>
-  view.ended
-    ? `<h2>The voyage is over</h2>${people(view, can)}`
-    : view.ashore
-      ? ashore(view, can)
-      : atSea(view, can);
+export const panel = (view: Known, can: Can): string => (view.ashore ? ashore(view, can) : atSea(view, can));
 
 export interface Clock {
   readonly speed: number;
@@ -310,8 +306,8 @@ export const bar = (view: Known, name: string, { speed, running, asking }: Clock
 };
 
 /** Buttons for turning and zooming. The globe follows the ship until somebody moves it. */
-export const lookButtons = (moved: boolean): string =>
-  `${button('+', { ask: 'closer' }, { name: 'Closer' })}${button('−', { ask: 'further' }, { name: 'Further away' })}${moved ? button('Follow the ship', { ask: 'find-ship' }) : ''}`;
+export const lookButtons = (moved: boolean, satellite?: boolean): string =>
+  `${satellite === undefined ? '' : satellite ? button('Old chart', { ask: 'old-chart' }) : button('Satellite', { ask: 'satellite' })}${button('+', { ask: 'closer' }, { name: 'Closer' })}${button('−', { ask: 'further' }, { name: 'Further away' })}${moved ? button('Follow the ship', { ask: 'find-ship' }) : ''}`;
 
 export const logList = (view: Known): string =>
   `<h2>Log</h2><ol>${view.log
@@ -357,13 +353,31 @@ const legacy = (view: Known): string => {
   return `Your chart is kept: ${kept.join(', and ')}.`;
 };
 
-export const ending = (view: Known, wrong: number | undefined): string => {
-  const lost = Object.entries(view.deaths).map(
-    ([cause, n]) => `${n} ${cause === 'overboard' ? 'lost overboard' : `from ${cause}`}`,
+/** Some names need "the", and some islands belong to countries far away. */
+export const countryText = (name: string): string =>
+  name === 'France' || name === 'Netherlands'
+    ? `an island that is now part of ${name === 'France' ? 'France' : 'the Netherlands'}`
+    : `what is now ${/^(Bahamas|United States|.* Republic|.* Islands)/.test(name) ? 'the ' : ''}${name}`;
+
+export interface Truth {
+  readonly remarks: readonly Remark[];
+  /** The country of today where she came ashore. */
+  readonly country?: string | undefined;
+}
+/** The whole story, told once it can give nothing away. */
+export const ending = (view: Known, { remarks, country }: Truth): string => {
+  const list = remarks.map(
+    ({ tone, text, why }) =>
+      `<li class="${tone}"><b>${tone === 'good' ? '✓' : '✗'}</b><span>${escaped(text)}.${why ? `<small>${escaped(why)}.</small>` : ''}</span></li>`,
   );
   return `<h2>${escaped(view.ended?.text ?? '')}</h2>
-    <p>Day ${view.day}. ${view.found ? `You reached land on day ${view.found.day}.` : 'You never found land.'} ${view.crew.length} people left.${lost.length > 0 ? ` Deaths: ${lost.join(', ')}.` : ''}</p>
-    ${wrong === undefined ? '' : `<p>The red line is where you really went. The dotted line is where you thought you were. At worst you were ${round(wrong, 10)} miles out.</p>`}
-    <p>${legacy(view)}</p>
-    <p class="row">${button('Sail again', { ask: 'confirm-new' }, { className: 'main' })}</p>`;
+    <p>${view.found ? `You reached land on day ${view.found.day}` : 'You never found land'}, and the voyage ended on day ${view.day}.${country ? ` You had come ashore in <b>${escaped(countryText(country))}</b>. ${view.found?.empty ? 'Nobody lived there' : 'People already lived there'}.` : ''}</p>
+    <p class="row">${button('Sail again', { ask: 'confirm-new' }, { className: 'main' })}${button('Watch the voyage again', { ask: 'replay' })}</p>
+    ${
+      list.length > 0
+        ? `<ul class="key"><li><i class="real"></i>Where you really went</li><li><i class="thought"></i>Where you thought you were</li>${view.coast.length > 0 ? '<li><i class="drawn"></i>The coast as you drew it</li>' : ''}</ul>
+    <h3>What went well, and what did not</h3><ul class="account">${list.join('')}</ul>`
+        : ''
+    }
+    <p>${legacy(view)}</p>`;
 };

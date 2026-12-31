@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!dist", "!coverage", "!docs", "!public", "!src/content/land.json", "!test-results"]
+    "includes": ["**", "!dist", "!coverage", "!docs", "!public", "!src/content/*.json", "!test-results"]
   },
   "formatter": {
     "enabled": true,
