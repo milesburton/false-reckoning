@@ -12,3 +12,8 @@ Each stage is a GitHub issue with its tasks as a checklist. Stages 1 to 6 are do
 5. **The reveal.** The satellite Earth, and the account of the voyage.
 6. **History.** The peoples who lived there, what followed, and sourced notes.
 7. **Balance and polish.**
+
+Added since:
+
+- **A real 3D Earth** seen from above, at the end of a voyage. Done.
+- **Sailing at sea level** in the same world. Next.

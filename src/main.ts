@@ -1,5 +1,8 @@
 import './style.css';
-import earthPicture from './assets/earth.webp';
+import coast from './assets/coast.webp';
+import picture from './assets/earth.webp';
+import sharpPicture from './assets/earth-sharp.webp';
+import heights from './assets/heights.bin?url';
 import { APP_NAME } from './config.ts';
 import type { Place } from './content/places.ts';
 import { accountOf, type Countries, cameAshoreIn, worstError } from './sim/account.ts';
@@ -27,6 +30,7 @@ import {
   type Room,
   zoomed,
 } from './view/globe.ts';
+import { EASIEST, FULL, paced } from './view/pace.ts';
 
 const find = <T extends Element>(selector: string): T => {
   const element = document.querySelector<T>(selector);
@@ -80,10 +84,15 @@ const page = {
   camera: undefined as Camera | undefined,
   chosen: undefined as Camera | undefined,
   room: { width: 0, height: 0, left: 0, top: 0, bottom: 0 } as Room,
-  /** Seconds since the end of the voyage was first shown. */
   /** Seconds spent waiting for the picture. */
   waited: 0,
+  /** Seconds since the end of the voyage was first shown. */
   told: saved?.ended ? FADE + TELL : 0,
+  /** Seconds since the globe was last drawn. */
+  idle: 0,
+  drawn: false,
+  /** How much detail this machine can keep up with. */
+  pace: FULL,
   satellite: true,
   share: saved?.ended ? 1 : 0,
   /** The panels need writing again, or only the globe. */
@@ -108,7 +117,7 @@ const fetchExtras = (): void => {
   const refresh = () => {
     page.dirty = true;
   };
-  loadEarth(earthPicture)
+  loadEarth({ picture, sharpPicture, heights, coast })
     .then((earth) => {
       extras.earth = earth;
     })
@@ -411,6 +420,8 @@ const draw = (): void => {
   });
 };
 
+/** Clouds and waves move, but not so often that they wear a battery out. */
+const DRIFT = 1 / 30;
 /** Where the telling of the end has got to. Nothing before the voyage is over. */
 const revealAt = (frame: Frame, ratio: number, seconds: number): Reveal | undefined => {
   if (!page.voyage.ended) return undefined;
@@ -423,7 +434,7 @@ const revealAt = (frame: Frame, ratio: number, seconds: number): Reveal | undefi
   page.share += Math.max(-step, Math.min(step, wanted - page.share));
   if (page.told < FADE + TELL || page.share !== wanted) page.moved = true;
   return {
-    earth: page.share > 0 ? earth?.draw(frame, ratio) : undefined,
+    earth: page.share > 0 ? earth?.draw(frame, ratio, performance.now() / 1000, page.pace.ease) : undefined,
     share: page.share,
     told: Math.min(1, Math.max(0, (page.told - FADE) / TELL)),
     worst: worstError(page.voyage),
@@ -445,6 +456,8 @@ const drawGlobe = (seconds: number): void => {
   const reveal = revealAt(page.frame, ratio, seconds);
   drawChart(pen, page.frame, { view: known(voyage), truth: revealed(voyage), aim: page.aim, reveal });
   document.body.dataset.shown = reveal ? `${page.share.toFixed(1)} ${reveal.told.toFixed(1)}` : '';
+  document.body.dataset.ease = String(page.pace.ease);
+  document.body.dataset.triangles = String(page.share > 0 ? (extras.earth?.triangles() ?? 0) : 0);
   credit.hidden = page.share === 0;
   document.body.dataset.looking = page.camera.at.map((n) => n.toFixed(1)).join(' ');
 };
@@ -452,7 +465,8 @@ const drawGlobe = (seconds: number): void => {
 if (page.voyage.ended) fetchExtras();
 let last = performance.now();
 const tick = (now: number): void => {
-  const seconds = Math.min(0.25, (now - last) / 1000);
+  const passed = (now - last) / 1000;
+  const seconds = Math.min(0.25, passed);
   last = now;
   const { voyage } = page;
   if (voyage.ended && voyage.auto && page.started) {
@@ -470,7 +484,20 @@ const tick = (now: number): void => {
     page.moved = true;
     draw();
   }
-  if (page.moved) drawGlobe(seconds);
+  if (page.share > 0 && page.drawn) page.pace = paced(page.pace, passed);
+  page.drawn = false;
+  page.idle += seconds;
+  if (page.share > 0 && page.pace.ease < EASIEST && !calm.matches && page.idle >= DRIFT) page.moved = true;
+  if (page.moved) {
+    drawGlobe(seconds);
+    page.idle = 0;
+    page.drawn = true;
+  }
   requestAnimationFrame(tick);
 };
+// A hidden page is not slow, only stopped.
+document.addEventListener('visibilitychange', () => {
+  last = performance.now();
+  page.drawn = false;
+});
 requestAnimationFrame(tick);

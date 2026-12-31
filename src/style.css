@@ -387,9 +387,9 @@ td.row {
   }
   #credit {
     right: auto;
-    bottom: calc(48dvh + 8px);
+    bottom: calc(48dvh + 48px);
     left: 8px;
-    max-width: 45vw;
+    font-size: 0.72rem;
   }
   #log,
   #build {

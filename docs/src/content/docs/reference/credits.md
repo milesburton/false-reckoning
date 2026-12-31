@@ -7,8 +7,12 @@ description: Data, history read so far, and their terms.
 | --- | --- | --- |
 | Coastlines | [Natural Earth](https://www.naturalearthdata.com/), 1:50m land. Detailed round the Atlantic, rougher elsewhere | Public domain |
 | Countries of today | Natural Earth, 1:50m countries | Public domain |
+| Heights of land and sea floor | [ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model), 60 arc-second, NOAA National Centers for Environmental Information, [doi:10.25921/fd45-gt74](https://doi.org/10.25921/fd45-gt74), accessed 31 December 2026. Reduced to about 10 km | \"This data is available to the public for a wide variety of uses\". Not for navigation |
+| Coasts on the satellite Earth | Natural Earth, 1:10m land | Public domain |
 | Satellite picture | [Blue Marble: Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/), August 2004, made by Reto Stöckli | "Anyone using or republishing Blue Marble: Next Generation please credit 'NASA Earth Observatory.'" NASA does not endorse this game |
 | Winds | [NOAA NCEI Blended Seawinds v2](https://coastwatch.noaa.gov/cwn/products/noaa-ncei-experimental-blended-seawinds-nbs-v2.html), monthly means 1995 to 2004, averaged by month onto a 3° grid | "Publically available for use with citation of this data source" |
+
+The clouds, waves and stars round the satellite Earth are made up by the computer. They show no real weather and no real sky.
 
 The winds come from satellites, with directions from a weather model. Points on land are filled in from their neighbours. The
 method is described in Zhang, Bates and Reynolds (2006), *Assessment of composite global sampling: Sea surface wind speed*,

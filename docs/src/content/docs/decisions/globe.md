@@ -14,5 +14,8 @@ works without a 3D graphics chip, and stays at 60 frames a second with the proce
 - Land that runs over the edge has to be cut there and closed along the rim. `outlinesOf` in `src/view/globe.ts` does this,
   and relies on coastlines running clockwise, as Natural Earth's do.
 - A steady compass course is a curve on a globe, so courses are drawn in short steps.
-- The satellite picture at the end does need 3D graphics. `src/view/earth.ts` works out the same view in a small shader, and the
-  result is laid over the paper and under the ink.
+- The Earth at the end does need 3D graphics. It is drawn as a mesh by `src/view/earth.ts` and laid over the paper and under
+  the ink. It uses the same flat projection, so the tracks fit it exactly.
+- `src/view/mesh.ts` chooses the pieces to draw. A piece splits in four until its squares are about three pixels wide.
+- The files are fetched only once land is found or the voyage ends: about 6.5 MB, or 5 MB on a phone. Heights have to be packed
+  by hand, because picture formats would blur them into steps.

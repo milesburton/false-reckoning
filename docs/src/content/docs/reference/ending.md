@@ -9,6 +9,19 @@ is drawn beside the one you believed. A white line joins the two where the pilot
 **Old chart** and **Satellite** switch between the two. **Watch the voyage again** repeats it. If the picture will not load, or
 the browser has no 3D graphics, the same story is told on the old chart.
 
+## The Earth
+
+It is a real 3D shape, with mountains and sea floor from measured heights. Up to about 1.4 million triangles are drawn at once,
+and more finely as you zoom in.
+
+- Heights are drawn 9 to 16 times taller than life. At true scale even the Andes would be thinner than a line.
+- Close up, mountains lean a little so that you see their southern sides. Nothing at sea level moves, so the tracks stay true.
+- The sea is clearer than a real one, so that the sea floor shows.
+- Clouds, waves and stars are made up. Clouds thin out as you zoom in.
+- Phones get a lighter picture and a coarser shape.
+- If the machine cannot keep up, detail is dropped until it can.
+- It is still when your device asks for less movement.
+
 ## What followed
 
 For every new shore you landed on, the ending says who lived there and what happened to them after ships like yours came. It is

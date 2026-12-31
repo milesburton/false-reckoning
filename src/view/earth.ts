@@ -1,44 +1,30 @@
-import type { Frame } from './globe.ts';
+import { type Frame, frameOf } from './globe.ts';
+import { grid, type Patch, patchesFor, SQUARES } from './mesh.ts';
+import { EASIEST } from './pace.ts';
+import { CLOUD_MAKER, CLOUDS, GROUND, SCREEN, SKY, SURFACE } from './shaders.ts';
 
-const CORNERS = `#version 300 es
-in vec2 corner;
-void main() { gl_Position = vec4(corner, 0.0, 1.0); }`;
-/** For each pixel: which place on the globe is this, and what does the picture show there? The same sums as in globe.ts. */
-const PICTURE = `#version 300 es
-precision highp float;
-uniform sampler2D picture;
-uniform vec3 globe;
-uniform float high;
-uniform vec4 turn;
-uniform float middle;
-out vec4 colour;
-const float PI = 3.14159265358979;
-void main() {
-  vec2 at = vec2(gl_FragCoord.x - globe.x, gl_FragCoord.y - (high - globe.y)) / globe.z;
-  float out2 = dot(at, at);
-  float edge = clamp((1.0 - sqrt(out2)) * globe.z + 0.5, 0.0, 1.0);
-  float near = sqrt(max(0.0, 1.0 - out2));
-  float towards = near * turn.y - at.y * turn.x;
-  float lat = asin(clamp(at.y * turn.y + near * turn.x, -1.0, 1.0));
-  float lon = middle + atan(at.x, towards);
-  vec2 spot = vec2(fract(lon / (2.0 * PI) + 0.5), 0.5 - lat / PI);
-  // Where the picture's two ends meet, neighbouring pixels are a whole world apart: measure from the far side instead.
-  float other = fract(spot.x + 0.5);
-  vec2 dx = dFdx(spot);
-  vec2 dy = dFdy(spot);
-  if (abs(dx.x) > 0.4) dx.x = dFdx(other);
-  if (abs(dy.x) > 0.4) dy.x = dFdy(other);
-  vec3 land = textureGrad(picture, spot, dx, dy).rgb;
-  float light = 0.55 + 0.6 * clamp(dot(normalize(vec3(-0.35, 0.4, 0.85)), vec3(at, near)), 0.0, 1.0);
-  vec3 air = vec3(0.45, 0.66, 0.95) * pow(1.0 - near, 3.0) * 0.6;
-  colour = vec4((land * 1.15 * light + air) * edge, edge);
-}`;
-
-const RAD = Math.PI / 180;
 export interface Earth {
-  /** The picture as seen in a frame, or nothing if it cannot be shown. */
-  readonly draw: (frame: Frame, ratio: number) => HTMLCanvasElement | undefined;
+  /** The Earth as seen in a frame, or nothing if it cannot be shown. See pace.ts for `ease`. */
+  readonly draw: (
+    frame: Frame,
+    ratio: number,
+    seconds: number,
+    ease: number,
+  ) => HTMLCanvasElement | undefined;
+  /** Triangles in the last picture. */
+  readonly triangles: () => number;
 }
+export interface EarthFiles {
+  readonly picture: string;
+  /** The same picture with twice the detail each way, for machines that can hold it. */
+  readonly sharpPicture: string;
+  readonly heights: string;
+  readonly coast: string;
+}
+/** Heights in the file, as decided in tools/fetch-earth.ts. */
+export const HEIGHTS_WIDE = 4096;
+const HEIGHTS_HIGH = HEIGHTS_WIDE / 2;
+const CLOUDS_WIDE = 2048;
 
 const compiled = (gl: WebGL2RenderingContext, kind: number, source: string): WebGLShader => {
   const shader = gl.createShader(kind) as WebGLShader;
@@ -48,48 +34,247 @@ const compiled = (gl: WebGL2RenderingContext, kind: number, source: string): Web
     throw new Error(gl.getShaderInfoLog(shader) ?? 'The shader would not compile');
   return shader;
 };
-
-/** Gets the satellite picture ready. Fails if it will not download or there are no 3D graphics. */
-export const loadEarth = async (url: string): Promise<Earth> => {
-  const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl2', { premultipliedAlpha: true });
-  if (!gl) throw new Error('No 3D graphics here');
-  const picture = new Image();
-  picture.src = url;
-  await picture.decode();
-
+interface Program {
+  readonly use: () => void;
+  readonly at: (name: string) => WebGLUniformLocation | null;
+}
+/** Every program finds its inputs in the same places: `corner` first, then `patch_`. */
+const programOf = (gl: WebGL2RenderingContext, vertex: string, fragment: string): Program => {
   const program = gl.createProgram() as WebGLProgram;
-  gl.attachShader(program, compiled(gl, gl.VERTEX_SHADER, CORNERS));
-  gl.attachShader(program, compiled(gl, gl.FRAGMENT_SHADER, PICTURE));
+  gl.attachShader(program, compiled(gl, gl.VERTEX_SHADER, vertex));
+  gl.attachShader(program, compiled(gl, gl.FRAGMENT_SHADER, fragment));
+  gl.bindAttribLocation(program, 0, 'corner');
+  gl.bindAttribLocation(program, 1, 'patch_');
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('The shaders do not fit together');
-  gl.useProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+    throw new Error(gl.getProgramInfoLog(program) ?? 'The shaders do not fit together');
+  const places = new Map<string, WebGLUniformLocation | null>();
+  return {
+    use: () => gl.useProgram(program),
+    at: (name) => {
+      if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name));
+      return places.get(name) ?? null;
+    },
+  };
+};
+
+const imageFrom = async (url: string): Promise<HTMLImageElement> => {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return image;
+};
+/** Undoes the packing in tools/fetch-earth.ts: each height is stored as its difference from the one to its west. */
+export const unpackHeights = (bytes: Uint8Array): Float32Array => {
+  const heights = new Float32Array(bytes.length / 2);
+  const half = heights.length;
+  for (let row = 0; row < half; row += HEIGHTS_WIDE) {
+    let sum = 0;
+    for (let i = row; i < row + HEIGHTS_WIDE; i++) {
+      sum += (((bytes[i] as number) << 8) | (bytes[half + i] as number)) - 32768;
+      heights[i] = sum / 100;
+    }
+  }
+  return heights;
+};
+const heightsFrom = async (url: string): Promise<Float32Array> => {
+  const response = await fetch(url);
+  if (!response.ok || !response.body) throw new Error('The heights would not download');
+  const plain = response.body.pipeThrough(new DecompressionStream('gzip'));
+  return unpackHeights(new Uint8Array(await new Response(plain).arrayBuffer()));
+};
+/** Half the size, each value the average of four. */
+const halved = (from: Float32Array, wide: number, high: number): Float32Array => {
+  const [w, h] = [wide / 2, high / 2];
+  const to = new Float32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const at = y * 2 * wide + x * 2;
+      to[y * w + x] =
+        ((from[at] as number) +
+          (from[at + 1] as number) +
+          (from[at + wide] as number) +
+          (from[at + wide + 1] as number)) /
+        4;
+    }
+  return to;
+};
+
+/** Small screens and small machines get the lighter picture and a coarser mesh. */
+const isLight = (): boolean =>
+  Math.min(screen.width, screen.height) < 700 ||
+  ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
+
+/** Gets the Earth ready. Fails if a file will not download or there are no 3D graphics. */
+export const loadEarth = async (files: EarthFiles): Promise<Earth> => {
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl2', {
+    antialias: true,
+    alpha: false,
+    preserveDrawingBuffer: true,
+  });
+  if (!gl) throw new Error('No 3D graphics here');
+  const light = isLight() || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 8192;
+  const [picture, coast, heights] = await Promise.all([
+    imageFrom(light ? files.picture : files.sharpPicture),
+    imageFrom(files.coast),
+    heightsFrom(files.heights),
+  ]);
+
+  const [sky, ground, clouds, maker] = [
+    programOf(gl, SCREEN, SKY),
+    programOf(gl, GROUND, SURFACE),
+    programOf(gl, SCREEN, CLOUDS),
+    programOf(gl, SCREEN, CLOUD_MAKER),
+  ];
+  /** Each picture keeps its own unit for good. */
+  const texture = (unit: number, fill: () => void, mips = true): WebGLTexture => {
+    const made = gl.createTexture() as WebGLTexture;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, made);
+    fill();
+    if (mips) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return made;
+  };
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  const wideScreen = gl.createVertexArray();
+  gl.bindVertexArray(wideScreen);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const corner = gl.getAttribLocation(program, 'corner');
-  gl.enableVertexAttribArray(corner);
-  gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, picture);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const place = (name: string) => gl.getUniformLocation(program, name);
-  const [globe, high, turn, middle] = [place('globe'), place('high'), place('turn'), place('middle')];
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-  return {
-    draw: (frame, ratio) => {
+  const cloudSky = texture(3, () =>
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      CLOUDS_WIDE,
+      CLOUDS_WIDE / 2,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      null,
+    ),
+  );
+  gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, cloudSky, 0);
+  gl.viewport(0, 0, CLOUDS_WIDE, CLOUDS_WIDE / 2);
+  maker.use();
+  gl.uniform2f(maker.at('screen'), CLOUDS_WIDE, CLOUDS_WIDE / 2);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.generateMipmap(gl.TEXTURE_2D);
+
+  texture(0, () => {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, picture);
+    const sharper = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (sharper) gl.texParameteri(gl.TEXTURE_2D, sharper.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  });
+  texture(2, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, coast));
+  texture(
+    1,
+    () => {
+      let level = heights;
+      for (let i = 0, wide = HEIGHTS_WIDE, high = HEIGHTS_HIGH; ; i++, wide /= 2, high /= 2) {
+        gl.texImage2D(gl.TEXTURE_2D, i, gl.R16F, wide, high, 0, gl.RED, gl.FLOAT, level);
+        if (high === 1) {
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, i);
+          return;
+        }
+        level = halved(level, wide, high);
+      }
+    },
+    false,
+  );
+
+  const { corners, triangles } = grid();
+  const mesh = gl.createVertexArray();
+  gl.bindVertexArray(mesh);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.STATIC_DRAW);
+  const patchBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, patchBuffer);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+  gl.vertexAttribDivisor(1, 1);
+
+  let shown: readonly Patch[] = [];
+  let last = '';
+  const earth: Earth = {
+    triangles: () => (shown.length * triangles.length) / 3,
+    draw: (frame, fullRatio, seconds, ease) => {
+      const ratio = fullRatio / ease;
       if (gl.isContextLost()) return undefined;
+      // A slow machine draws the Earth again only when the view has changed.
+      const now =
+        ease < EASIEST ? '' : [frame.width, frame.height, frame.radius, frame.middle, frame.at].join(' ');
+      if (now && now === last) return canvas;
+      last = now;
       const [wide, tall] = [Math.round(frame.width * ratio), Math.round(frame.height * ratio)];
       if (canvas.width !== wide || canvas.height !== tall)
         Object.assign(canvas, { width: wide, height: tall });
+      const size = (frame.radius * 2) / Math.min(frame.width, frame.height);
+      const [taller, lean] = [
+        Math.max(9, 16 / Math.sqrt(Math.max(1, size))),
+        Math.min(0.9, (size - 1) * 0.25),
+      ];
+      const cover = 0.75 * Math.min(1, Math.max(0, (5 - size) / 3.5));
+      const { turn, middle, radius } = frame;
+      const common = (program: Program): void => {
+        program.use();
+        gl.uniform3f(program.at('globe'), middle[0] * ratio, tall - middle[1] * ratio, radius * ratio);
+        gl.uniform4f(program.at('turn'), turn.sinLat, turn.cosLat, turn.sinLon, turn.cosLon);
+        gl.uniform1f(program.at('time'), seconds);
+        gl.uniform1f(program.at('cover'), cover);
+        for (const [unit, name] of ['picture', 'heights', 'coast', 'clouds'].entries())
+          gl.uniform1i(program.at(name), unit);
+      };
       gl.viewport(0, 0, wide, tall);
-      gl.uniform3f(globe, frame.middle[0] * ratio, frame.middle[1] * ratio, frame.radius * ratio);
-      gl.uniform1f(high, tall);
-      gl.uniform4f(turn, frame.turn.sinLat, frame.turn.cosLat, 0, 0);
-      gl.uniform1f(middle, frame.at[1] * RAD);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.bindVertexArray(wideScreen);
+      common(sky);
+      gl.uniform1f(sky.at('ratio'), ratio);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      shown = patchesFor(frame, (light ? 4 : 3) * ease);
+      gl.enable(gl.DEPTH_TEST);
+      gl.bindVertexArray(mesh);
+      gl.bindBuffer(gl.ARRAY_BUFFER, patchBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(shown.flat()), gl.DYNAMIC_DRAW);
+      common(ground);
+      gl.uniform2f(ground.at('screen'), wide, tall);
+      gl.uniform1f(ground.at('taller'), taller);
+      gl.uniform1f(ground.at('lean'), Math.max(0, lean));
+      gl.uniform1f(ground.at('squares'), SQUARES);
+      gl.drawElementsInstanced(gl.TRIANGLES, triangles.length, gl.UNSIGNED_SHORT, 0, shown.length);
+
+      if (cover > 0) {
+        gl.disable(gl.DEPTH_TEST);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.bindVertexArray(wideScreen);
+        common(clouds);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
       return canvas;
     },
   };
+  // The first picture is slow while everything is sent to the graphics chip, so draw a tiny one where nobody sees it.
+  earth.draw(
+    frameOf({ width: 64, height: 64, left: 0, top: 0, bottom: 0 }, { at: [0, 0], size: 1 }),
+    1,
+    0,
+    1,
+  );
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  return earth;
 };

@@ -156,7 +156,7 @@ test('the end is told on the satellite picture, and the old chart comes back on 
   await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
   await press(page, 'Automatic');
   await expect.poll(() => shown(page), { timeout: 30_000 }).toBe('1.0 1.0');
-  await expect(page.locator('#credit')).toHaveText('Satellite picture: NASA Earth Observatory');
+  await expect(page.locator('#credit')).toHaveText('Picture: NASA Earth Observatory. Heights: NOAA');
   await expect(page.locator('#panel')).toContainText('what is now');
   await press(page, 'Old chart');
   await expect.poll(() => shown(page)).toBe('0.0 1.0');

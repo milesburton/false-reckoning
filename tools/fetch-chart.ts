@@ -1,10 +1,8 @@
 /** Downloads Natural Earth's land outlines, keeps the part of the world we sail in, and writes it for the chart. */
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
 import { PLACES } from '../src/content/places.ts';
+import { type Point, readShapes, unzipped } from './shapes.ts';
 
 const ARCHIVE = 'https://naciscdn.org/naturalearth/50m/physical/ne_50m_land.zip';
 const SHA256 = '0b8e670cf80dce9cbebe2a193bc44ba5602758c22e1fa603980553646d7ff162';
@@ -13,36 +11,6 @@ const KEEP = [-101, -41, 21, 67] as const;
 /** Outlines smaller than this many square degrees are dropped, unless a port is near. */
 const SMALLEST = 0.004;
 const STEP = 0.09;
-
-type Point = readonly [number, number];
-
-/** Reads a polygon shapefile: the rings of each shape. */
-const readShapes = (file: Buffer): readonly (readonly (readonly Point[])[])[] => {
-  const shapes: Point[][][] = [];
-  for (let at = 100; at < file.length; ) {
-    const length = file.readInt32BE(at + 4) * 2;
-    const start = at + 8;
-    const rings: Point[][] = [];
-    if (file.readInt32LE(start) === 5) {
-      const parts = file.readInt32LE(start + 36);
-      const points = file.readInt32LE(start + 40);
-      const first = Array.from({ length: parts }, (_, i) => file.readInt32LE(start + 44 + i * 4));
-      const base = start + 44 + parts * 4;
-      first.forEach((from, i) => {
-        const to = first[i + 1] ?? points;
-        rings.push(
-          Array.from({ length: to - from }, (_, j) => [
-            file.readDoubleLE(base + (from + j) * 16),
-            file.readDoubleLE(base + (from + j) * 16 + 8),
-          ]),
-        );
-      });
-    }
-    shapes.push(rings);
-    at = start + length;
-  }
-  return shapes;
-};
 
 const area = (ring: readonly Point[]): number =>
   Math.abs(
@@ -86,27 +54,17 @@ const readColumn = (table: Buffer, wanted: string): readonly string[] => {
   throw new Error(`The table has no column ${wanted}`);
 };
 
-const unpacked = async (url: string, sum: string, name: string): Promise<(ending: string) => Buffer> => {
+const unpacked = async (url: string, sum: string): Promise<(ending: string) => Buffer> => {
   const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
   const found = createHash('sha256').update(bytes).digest('hex');
   if (found !== sum) throw new Error(`The map data has changed: expected ${sum}, got ${found}`);
-  const work = mkdtempSync(join(tmpdir(), 'false-reckoning-chart-'));
-  try {
-    writeFileSync(join(work, 'map.zip'), bytes);
-    execFileSync('unzip', ['-qo', join(work, 'map.zip'), '-d', work]);
-    const files = new Map(
-      ['shp', 'dbf'].map((ending) => [ending, readFileSync(join(work, `${name}.${ending}`))]),
-    );
-    return (ending) => files.get(ending) as Buffer;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
+  return unzipped(bytes, ['shp', 'dbf']);
 };
 /** Longitude and latitude in hundredths of a degree, one after the other. */
 const flat = (ring: readonly Point[]): readonly number[] =>
   ring.flatMap(([x, y]) => [Math.round(x * 100), Math.round(y * 100)]);
 
-const all = readShapes((await unpacked(ARCHIVE, SHA256, 'ne_50m_land'))('shp')).flat();
+const all = readShapes((await unpacked(ARCHIVE, SHA256))('shp')).flat();
 const sailed = (ring: readonly Point[]) => ring.some(inside);
 const write = (file: string, rings: readonly (readonly Point[])[]): void => {
   const kept = rings.filter((ring) => ring.length > 2).map(flat);
@@ -126,7 +84,7 @@ write(
 );
 
 // Borders of today, to say at the end where a captain really came ashore.
-const today = await unpacked(COUNTRIES, COUNTRIES_SHA256, 'ne_50m_admin_0_countries');
+const today = await unpacked(COUNTRIES, COUNTRIES_SHA256);
 const names = readColumn(today('dbf'), 'NAME_LONG');
 const countries = readShapes(today('shp')).flatMap((rings, i) => {
   const points = rings.flatMap((ring) =>
