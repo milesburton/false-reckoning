@@ -1,0 +1,142 @@
+import { GOODS } from '../content/goods.ts';
+import { PLACES } from '../content/places.ts';
+import { withLog } from './log.ts';
+import { clamp } from './random.ts';
+import { certain } from './reckoning.ts';
+import { roomLeft } from './ship.ts';
+import { pointOf, turn } from './sphere.ts';
+import { addStores, amountOf, removeStores } from './stores.ts';
+import type { Command, Part, Voyage } from './types.ts';
+
+export type Outcome = { readonly voyage: Voyage } | { readonly problem: string };
+const no = (problem: string): Outcome => ({ problem });
+const whole = (amount: number): boolean => Number.isInteger(amount) && amount > 0;
+const units = (amount: number, unit: string): string => `${amount} ${unit}${amount === 1 ? '' : 's'}`;
+
+export const priceIn = (voyage: Pick<Voyage, 'ashore'>, good: keyof typeof GOODS): number | undefined =>
+  voyage.ashore && voyage.ashore !== 'new'
+    ? Math.ceil(GOODS[good].price * PLACES[voyage.ashore].dear)
+    : undefined;
+
+const MENDS: Readonly<Record<Part, 'timber' | 'canvas'>> = { hull: 'timber', sails: 'canvas' };
+export const MENDED = 9;
+
+const goAshore = (voyage: Voyage, why?: string): Outcome => {
+  const { sight } = voyage;
+  if (voyage.ashore) return no('You are already ashore');
+  if (!sight) return no('There is no land in sight');
+  if (sight.shore === 'home') {
+    const how = voyage.found ? 'home' : 'empty-handed';
+    const text = voyage.found ? 'Home, with news of land across the ocean' : 'Home again, with nothing found';
+    return { voyage: withLog({ ...voyage, ended: { how, text } }, text, why) };
+  }
+  if (sight.town) {
+    const { name, at } = PLACES[sight.town];
+    const called = [...voyage.called.filter((t) => t !== sight.town), sight.town];
+    return {
+      voyage: withLog(
+        { ...voyage, ashore: sight.town, truth: at, reckoning: certain(at), called },
+        `Anchored at ${name}`,
+        why,
+      ),
+    };
+  }
+  if (sight.shore === 'old') return no('There is no harbour on this shore');
+  const at = voyage.reckoning.at;
+  const first = !voyage.found;
+  return {
+    voyage: withLog(
+      { ...voyage, ashore: 'new', found: voyage.found ?? { at, day: voyage.day } },
+      first
+        ? 'Went ashore on land that is on no chart aboard. People already live here'
+        : 'Went ashore again',
+      why,
+    ),
+  };
+};
+
+export const attempt = (voyage: Voyage, command: Command): Outcome => {
+  const { why } = command;
+  if (command.type === 'setAuto') return { voyage: { ...voyage, auto: command.on } };
+  if (voyage.ended) return no('The voyage is over');
+  switch (command.type) {
+    case 'buy': {
+      const { good, amount } = command;
+      const price = priceIn(voyage, good);
+      if (price === undefined) return no('There is nobody to buy from here');
+      if (!whole(amount)) return no('Buy at least one');
+      if (price * amount > voyage.money) return no('Not enough money');
+      if (GOODS[good].tonnes * amount > roomLeft(voyage) + 1e-9) return no('The hold is full');
+      const next = {
+        ...voyage,
+        money: voyage.money - price * amount,
+        stores: addStores(voyage.stores, { good, amount, day: voyage.day }),
+      };
+      return {
+        voyage: withLog(
+          next,
+          `Bought ${GOODS[good].name.toLowerCase()}: ${units(amount, GOODS[good].unit)}`,
+          why,
+        ),
+      };
+    }
+    case 'discard': {
+      const { good, amount } = command;
+      if (!(amount > 0) || amountOf(voyage.stores, good) <= 0) return no('There is none aboard');
+      const next = { ...voyage, stores: removeStores(voyage.stores, good, amount) };
+      return { voyage: withLog(next, `Threw out ${GOODS[good].name.toLowerCase()}`, why) };
+    }
+    case 'mend': {
+      const { part } = command;
+      const spare = MENDS[part];
+      if (voyage[part] >= 100) return no('Nothing to mend');
+      if (amountOf(voyage.stores, spare) < 1) return no(`There is no ${spare} aboard`);
+      const next = {
+        ...voyage,
+        [part]: clamp(voyage[part] + MENDED, 0, 100),
+        stores: removeStores(voyage.stores, spare, 1),
+      };
+      return { voyage: withLog(next, `Mended the ${part}`, why) };
+    }
+    case 'steer': {
+      if (voyage.ashore) return no('She is at anchor');
+      if (!Number.isFinite(command.course)) return no('That is not a course');
+      const course = turn(command.course);
+      return { voyage: withLog({ ...voyage, course }, `Steered ${pointOf(course)}`, why) };
+    }
+    case 'setSail': {
+      if (!voyage.ashore) return no('She is already at sea');
+      if (!Number.isFinite(command.course)) return no('That is not a course');
+      const course = turn(command.course);
+      const { ashore, ...left } = voyage;
+      // The shore she is leaving is no news to anybody.
+      const afloat: Voyage =
+        ashore === 'new'
+          ? left
+          : { ...left, sight: { shore: ashore === 'palos' ? 'home' : 'old', bearings: [], town: ashore } };
+      return { voyage: withLog({ ...afloat, course }, `Set sail, steering ${pointOf(course)}`, why) };
+    }
+    case 'land':
+      return goAshore(voyage, why);
+    case 'setCanvas':
+      return {
+        voyage: withLog(
+          { ...voyage, canvas: command.canvas },
+          { easy: 'Shortened sail', plain: 'Set plain sail', press: 'Set all sail' }[command.canvas],
+          why,
+        ),
+      };
+    case 'setRation':
+      return {
+        voyage: withLog({ ...voyage, ration: command.ration }, `Ordered ${command.ration} rations`, why),
+      };
+    case 'giveUp':
+      return {
+        voyage: withLog(
+          { ...voyage, ended: { how: 'given-up', text: 'You gave up the voyage' } },
+          'Gave up the voyage',
+          why,
+        ),
+      };
+  }
+};

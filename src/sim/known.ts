@@ -1,0 +1,23 @@
+import type { Place } from '../content/places.ts';
+import { doubt } from './reckoning.ts';
+import type { Voyage } from './types.ts';
+import { type Wind, windAt } from './winds.ts';
+
+/**
+ * What the people aboard can know. The screens and the automatic captain get only this, so neither can use the ship's
+ * real position. The seed is left out too, since everything hidden could be worked out from it.
+ */
+export type Known = Omit<Voyage, 'truth' | 'trueTrack' | 'seed'> & {
+  readonly wind: Wind;
+  readonly doubt: { readonly north: number; readonly east: number };
+};
+
+export const known = ({ truth, trueTrack: _, seed, ...rest }: Voyage): Known => ({
+  ...rest,
+  wind: windAt(seed, rest.day, truth),
+  doubt: doubt(rest.reckoning),
+});
+
+/** The real track, once the voyage is over and there is nothing left to give away. */
+export const revealed = (voyage: Voyage): readonly Place[] | undefined =>
+  voyage.ended ? voyage.trueTrack : undefined;

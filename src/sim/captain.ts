@@ -1,0 +1,201 @@
+import { GOOD_IDS, GOODS, type GoodId } from '../content/goods.ts';
+import { PLACES, type Place } from '../content/places.ts';
+import { priceIn } from './commands.ts';
+import type { Known } from './known.ts';
+import { isLand, isNew } from './land.ts';
+import { roomLeft } from './ship.ts';
+import { along, angleBetween, courseTo, milesBetween, shift } from './sphere.ts';
+import { amountOf, goodUntil, isFood, isWater, servings, wholeUnits } from './stores.ts';
+import type { Command } from './types.ts';
+import { drive } from './winds.ts';
+
+/** What sort of captain this is. Tests use a careless one to check that care matters. */
+export interface Habits {
+  /** Days of food and water to leave with. */
+  readonly days: number;
+  readonly spares: number;
+  /** Turns back when stores fall to this many days with nothing found. */
+  readonly turnBack: number;
+  /** The latitude followed west. */
+  readonly west: number;
+  /** The latitude followed home, or none to steer straight for it. */
+  readonly home: number | undefined;
+  readonly mindsWeather: boolean;
+  readonly restDays: number;
+}
+export const CAREFUL: Habits = {
+  days: 100,
+  spares: 3,
+  turnBack: 48,
+  west: 26,
+  home: 38,
+  mindsWeather: true,
+  restDays: 7,
+};
+export const CARELESS: Habits = {
+  days: 45,
+  spares: 0,
+  turnBack: 0,
+  west: 26,
+  home: undefined,
+  mindsWeather: false,
+  restDays: 1,
+};
+
+type Order = Command | undefined;
+const daysOf = (k: Known, wanted: (good: GoodId) => boolean): number =>
+  servings(k.stores, wanted) / Math.max(1, k.crew.length);
+export const daysLeft = (k: Known): number => Math.min(daysOf(k, isFood), daysOf(k, isWater));
+
+const shopping = (k: Known, habits: Habits): Order => {
+  if (!k.ashore || k.ashore === 'new') return undefined;
+  const need = habits.days * k.crew.length;
+  const wanted: Readonly<Record<GoodId, number>> = {
+    water: need / GOODS.water.serves,
+    biscuit: (need * 0.5) / GOODS.biscuit.serves,
+    'salt-meat': (need * 0.45) / GOODS['salt-meat'].serves,
+    'fresh-food': habits.spares > 0 ? 5 : 0,
+    timber: habits.spares,
+    canvas: habits.spares + 1,
+    wine: habits.spares > 0 ? 3 : 0,
+  };
+  const order = [...GOOD_IDS].sort(
+    (a, b) =>
+      ['water', 'biscuit', 'salt-meat', 'fresh-food', 'canvas', 'timber', 'wine'].indexOf(a) -
+      ['water', 'biscuit', 'salt-meat', 'fresh-food', 'canvas', 'timber', 'wine'].indexOf(b),
+  );
+  for (const good of order) {
+    const price = priceIn(k, good) as number;
+    const amount = Math.min(
+      Math.ceil(wanted[good]) - wholeUnits(k.stores, good),
+      Math.floor(k.money / price),
+      Math.floor((roomLeft(k) + 1e-9) / GOODS[good].tonnes),
+    );
+    if (amount > 0) return { type: 'buy', good, amount, why: `Enough for about ${habits.days} days` };
+  }
+  return undefined;
+};
+
+/** Charts aboard show the old world only. */
+const charted = (at: Place): boolean => isLand(at) && !isNew(at);
+
+/** The course that makes most ground in a direction, given the wind and any land in the way. Closing means land ahead is wanted. */
+export const bestCourse = (k: Known, wanted: number, closing = false): number => {
+  const inSight = (course: number, apart: number) =>
+    (k.sight?.bearings ?? []).some((bearing) => angleBetween(bearing, course) < apart);
+  const onCharts = (course: number) =>
+    !closing &&
+    [15, 30, 50].some((miles) => {
+      const [north, east] = along(course, miles);
+      return charted(shift(k.reckoning.at, north, east));
+    });
+  const gain = (course: number) =>
+    Math.cos((angleBetween(course, wanted) * Math.PI) / 180) * drive(course, k.wind) +
+    (course === k.course ? 0.06 : 0);
+  const all = [wanted, k.course, ...Array.from({ length: 16 }, (_, i) => i * 22.5)];
+  // Keep well off if possible, then just off, then anywhere but the way that failed.
+  const choices = [
+    all.filter((course) => !inSight(course, 30) && !onCharts(course)),
+    all.filter((course) => !inSight(course, 12)),
+    all.filter((course) => course !== k.course),
+  ].find((some) => some.length > 0) as readonly number[];
+  return choices.reduce((best, course) => (gain(course) > gain(best) ? course : best));
+};
+
+const headFor = (
+  k: Known,
+  habits: Habits,
+  homeward: boolean,
+): { readonly course: number; readonly why: string } => {
+  const { at } = k.reckoning;
+  if (homeward) {
+    const far = at[1] < -16;
+    // Close in, any part of the home coast will do, so do not fight the wind for a better one.
+    const landfall: Place = far ? [habits.home ?? 37, -8.6] : at[0] > 37.3 ? [at[0], -8.6] : [37, -7];
+    if (far && habits.home !== undefined && at[0] < habits.home - 1.5)
+      return { course: at[1] < -40 ? 20 : 35, why: 'North, to look for a wind that blows us home' };
+    return { course: courseTo(at, landfall), why: 'For home' };
+  }
+  if (!k.called.includes('gomera'))
+    return { course: courseTo(at, PLACES.gomera.at), why: 'To the Canaries for water and fresh food' };
+  return at[0] > habits.west + 1
+    ? { course: 225, why: 'South-west, to where the wind blows from behind' }
+    : { course: at[0] < habits.west - 2 ? 285 : 270, why: 'West, until there is land' };
+};
+
+const restock = (k: Known, habits: Habits): Order => {
+  const foul = k.stores.find((b) => b.good === 'water' && k.day > goodUntil(b) - 45 && b.day < k.day - 8);
+  if (foul)
+    return {
+      type: 'discard',
+      good: 'water',
+      amount: foul.amount,
+      why: 'It will be foul before we are home. There is sweet water here',
+    };
+  const landed = k.log.findLast((entry) => /^Went ashore/.test(entry.text))?.day ?? k.day;
+  const sick = k.crew.some((s) => s.health < 70 || s.reserves < 45);
+  const thirsty = daysOf(k, isWater) < 75 && roomLeft(k) > 0.3;
+  const rested = k.day - landed >= habits.restDays && (!sick || k.day - landed > 25) && !thirsty;
+  if (!rested && k.day - landed < 30) return undefined;
+  const { course, why } = headFor(k, habits, true);
+  return { type: 'setSail', course: bestCourse(k, course), why };
+};
+
+const mend = (k: Known): Order => {
+  if (k.hull < 82 && amountOf(k.stores, 'timber') >= 1)
+    return { type: 'mend', part: 'hull', why: 'Before it gets worse' };
+  return k.sails < 82 && amountOf(k.stores, 'canvas') >= 1
+    ? { type: 'mend', part: 'sails', why: 'Torn sails lose miles' }
+    : undefined;
+};
+
+export const captainWith =
+  (habits: Habits) =>
+  (k: Known): Order => {
+    if (k.ended) return undefined;
+    const fix = mend(k);
+    if (fix) return fix;
+    const homeward =
+      k.found !== undefined || (k.called.includes('gomera') && daysLeft(k) < habits.turnBack && !k.ashore);
+    if (k.ashore === 'new') return restock(k, habits);
+    if (k.ashore) {
+      const buys = shopping(k, habits);
+      if (buys) return buys;
+      const { course, why } = headFor(k, habits, homeward);
+      return { type: 'setSail', course: bestCourse(k, course), why };
+    }
+    if (k.sight) {
+      const { shore, town } = k.sight;
+      if (shore === 'home' && homeward) return { type: 'land', why: 'We are home' };
+      if (shore === 'new' && !k.found) return { type: 'land', why: 'Water, food and a look at the place' };
+      if (town === 'gomera' && !k.called.includes('gomera'))
+        return { type: 'land', why: 'The last harbour we know of' };
+      if (town && town !== 'palos' && homeward && k.money > 5 && daysLeft(k) < 20 && k.called.at(-1) !== town)
+        return { type: 'land', why: 'Stores are low' };
+    }
+    const canvas = habits.mindsWeather && k.wind.kind === 'storm' ? 'easy' : 'plain';
+    if (canvas !== k.canvas)
+      return {
+        type: 'setCanvas',
+        canvas,
+        why: canvas === 'easy' ? 'Too much sail in a storm breaks ships' : 'The weather has eased',
+      };
+    const homeDays = milesBetween(k.reckoning.at, PLACES.palos.at) / 75;
+    const ration =
+      homeward && daysLeft(k) < homeDays * 0.8
+        ? 'half'
+        : homeward && daysLeft(k) < homeDays
+          ? 'short'
+          : 'full';
+    if (ration !== k.ration && !(k.ration !== 'full' && daysLeft(k) < homeDays * 1.3))
+      return {
+        type: 'setRation',
+        ration,
+        why: ration === 'full' ? 'There is enough again' : 'It has to last until home',
+      };
+    const { course, why } = headFor(k, habits, homeward);
+    const best = bestCourse(k, course, homeward && k.reckoning.at[1] > -16);
+    return angleBetween(best, k.course) > 6 ? { type: 'steer', course: best, why } : undefined;
+  };
+
+export const nextOrder = captainWith(CAREFUL);

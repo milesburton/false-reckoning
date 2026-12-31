@@ -1,0 +1,225 @@
+import { PLACES, type Place, TOWN_IDS } from '../content/places.ts';
+import { nextOrder } from './captain.ts';
+import { attempt } from './commands.ts';
+import { type Conditions, liveADay, RATIONS, recruit } from './crew.ts';
+import { type Known, known } from './known.ts';
+import { isHome, isLand, isNew, landAround, landNear, onChart } from './land.ts';
+import { withLog } from './log.ts';
+import { hash } from './random.ts';
+import { certain, clearNight, reckon, takeSight } from './reckoning.ts';
+import { SALT } from './salts.ts';
+import { milesFor, roomLeft, wear } from './ship.ts';
+import { along, milesBetween, offset, shift } from './sphere.ts';
+import { addStores, goodUntil, isFood, isWater, isWine, serve, spoil } from './stores.ts';
+import type { Cause, Command, Sight, Voyage } from './types.ts';
+import { currentAt, type Wind, windAt } from './winds.ts';
+
+export const PURSE = 270;
+export const PEOPLE = 12;
+
+export const createVoyage = (seed: number, auto = false): Voyage => ({
+  seed,
+  day: 0,
+  auto,
+  truth: PLACES.palos.at,
+  trueTrack: [PLACES.palos.at],
+  reckoning: certain(PLACES.palos.at),
+  track: [PLACES.palos.at],
+  ashore: 'palos',
+  course: 225,
+  barred: false,
+  coast: [],
+  money: PURSE,
+  hull: 100,
+  sails: 100,
+  stores: [],
+  crew: Array.from({ length: PEOPLE }, (_, i) => recruit(seed, i + 1)),
+  canvas: 'plain',
+  ration: 'full',
+  called: ['palos'],
+  log: [{ day: 0, text: 'Fitting out at Palos to look for land in the west' }],
+  deaths: {},
+});
+
+const DEATHS: Readonly<Record<Cause, string>> = {
+  scurvy: 'died of scurvy',
+  fever: 'died of fever',
+  hunger: 'starved',
+  thirst: 'died of thirst',
+  overboard: 'was lost overboard',
+};
+const buried = (voyage: Voyage, name: string, cause: Cause): Voyage =>
+  withLog(
+    { ...voyage, deaths: { ...voyage.deaths, [cause]: (voyage.deaths[cause] ?? 0) + 1 } },
+    `${name} ${DEATHS[cause]}`,
+  );
+
+const HARBOUR = 28;
+const sightFrom = (at: Place): Sight | undefined => {
+  const town = TOWN_IDS.find((id) => milesBetween(at, PLACES[id].at) < HARBOUR);
+  const bearings = landAround(at);
+  if (!town && bearings.length === 0) return undefined;
+  const shore = isHome(at) ? 'home' : isNew(at) ? 'new' : 'old';
+  return { shore, bearings, ...(town ? { town } : {}) };
+};
+
+const STEPS = 12;
+interface Run {
+  readonly at: Place;
+  readonly sight: Sight | undefined;
+  readonly miles: number;
+  readonly state: 'sailing' | 'barred' | 'raised';
+}
+
+/** A day's sailing in short steps, stopping if land bars the way or a shore comes into sight. */
+const runOf = (voyage: Voyage, wind: Wind): Run => {
+  const miles = milesFor(voyage, voyage.course, wind) / STEPS;
+  const [up, across] = along(voyage.course, miles);
+  const [setNorth, setEast] = currentAt(voyage.truth);
+  const start: Run = { at: voyage.truth, sight: voyage.sight, miles: 0, state: 'sailing' };
+  return Array.from({ length: STEPS }).reduce<Run>((run) => {
+    if (run.state !== 'sailing') return run;
+    const at = shift(run.at, up + setNorth / STEPS, across + setEast / STEPS);
+    if (isLand(at) || !onChart(at)) return { ...run, state: 'barred' };
+    const sight = sightFrom(at);
+    const fresh = sight && (!run.sight || (sight.town && sight.town !== run.sight.town));
+    return { at, sight, miles: run.miles + miles, state: fresh ? 'raised' : 'sailing' };
+  }, start);
+};
+
+const nameOf = (sight: Sight): string =>
+  sight.town
+    ? PLACES[sight.town].name
+    : { home: 'the coast of home', old: 'a coast we know', new: 'land, on no chart we have' }[sight.shore];
+
+const tenth = (n: number): number => Math.round(n * 10) / 10;
+/** New coast is drawn where the pilot believes it is, mistakes included. */
+const charted = (voyage: Voyage): readonly Place[] => {
+  const [north, east] = offset(voyage.truth, voyage.reckoning.at);
+  const seen = new Set(voyage.coast.map(String));
+  const fresh = landNear(voyage.truth)
+    .map((place) => shift(place, north, east))
+    .map(([lat, lon]): Place => [tenth(lat), tenth(lon)])
+    .filter((place) => !seen.has(String(place)) && seen.add(String(place)));
+  return fresh.length > 0 ? [...voyage.coast, ...fresh] : voyage.coast;
+};
+
+const sailOn = (voyage: Voyage): Voyage => {
+  const { seed, day, course } = voyage;
+  const wind = windAt(seed, day, voyage.truth);
+  const run = runOf(voyage, wind);
+  const damage = wear(voyage.canvas, wind);
+  const guessed = reckon(voyage.reckoning, seed, day, course, run.miles);
+  const starlit = clearNight(seed, day, wind.kind === 'storm')
+    ? takeSight(guessed, run.at, seed, day)
+    : guessed;
+  const sure = run.sight && run.sight.shore !== 'new';
+  const { sight: _, ...rest } = voyage;
+  const moved: Voyage = {
+    ...rest,
+    ...(run.sight ? { sight: run.sight } : {}),
+    truth: run.at,
+    reckoning: sure ? certain(run.at) : starlit,
+    barred: run.state === 'barred',
+    hull: Math.max(0, voyage.hull - damage.hull),
+    sails: Math.max(5, voyage.sails - damage.sails),
+  };
+  const drawn: Voyage = {
+    ...moved,
+    coast: run.sight?.shore === 'new' ? charted(moved) : moved.coast,
+    trueTrack: [...voyage.trueTrack, moved.truth],
+    track: [...voyage.track, moved.reckoning.at],
+  };
+  const told = run.state === 'raised' && run.sight ? withLog(drawn, `Sighted ${nameOf(run.sight)}`) : drawn;
+  const stopped = moved.barred && !voyage.barred ? withLog(told, 'Land bars this course') : told;
+  return wind.kind === 'storm' ? storm(stopped) : stopped;
+};
+
+const storm = (voyage: Voyage): Voyage => {
+  const roll = (n: number) => hash(voyage.seed, voyage.day, n, SALT.overboard);
+  const told = withLog(voyage, 'A storm');
+  const risk = { easy: 0.05, plain: 0.14, press: 0.28 }[voyage.canvas];
+  const victim = roll(1) < risk ? voyage.crew[Math.floor(roll(2) * voyage.crew.length)] : undefined;
+  return victim
+    ? buried({ ...told, crew: voyage.crew.filter((s) => s !== victim) }, victim.name, 'overboard')
+    : told;
+};
+
+const WATER_ASHORE = 4;
+const FOOD_ASHORE = 2;
+/** A day ashore on the new coast: fill what the hold will take. */
+const gather = (voyage: Voyage): Voyage => {
+  if (voyage.ashore !== 'new') return voyage;
+  const add = (v: Voyage, good: 'water' | 'fresh-food', most: number, tonnes: number): Voyage => {
+    const amount = Math.min(most, Math.floor(roomLeft(v) / tonnes));
+    return amount > 0 ? { ...v, stores: addStores(v.stores, { good, amount, day: v.day }) } : v;
+  };
+  return add(add(voyage, 'water', WATER_ASHORE, 0.25), 'fresh-food', FOOD_ASHORE, 0.06);
+};
+
+const rain = (voyage: Voyage): Voyage =>
+  !voyage.ashore && hash(voyage.seed, voyage.day, SALT.rain) < 0.1 && roomLeft(voyage) > 0.5
+    ? withLog(
+        { ...voyage, stores: addStores(voyage.stores, { good: 'water', amount: 2, day: voyage.day }) },
+        'Caught rain in the sails',
+      )
+    : voyage;
+
+/** Feeds everyone, then works out how they fare. */
+const live = (voyage: Voyage): Voyage => {
+  const { crew, day, seed } = voyage;
+  const ashore = voyage.ashore !== undefined;
+  const ration = RATIONS[voyage.ration];
+  // Ashore everyone eats what the town or the shore provides.
+  const food = ashore ? undefined : serve(voyage.stores, isFood, crew.length * ration);
+  const water = food && serve(food.stores, isWater, crew.length * Math.max(0.75, ration));
+  const wine = water && serve(water.stores, isWine, crew.length);
+  const now: Conditions = {
+    seed,
+    day,
+    fed: food ? food.share * ration : 1,
+    watered: (water?.share ?? 1) * (ashore ? 1 : Math.max(0.75, ration)),
+    fresh: food?.eaten.some((b) => b.good === 'fresh-food') ?? true,
+    foulWater: water?.eaten.some((b) => day > goodUntil(b)) ?? false,
+    ashore,
+  };
+  const fates = crew.map((s) => liveADay(s, now));
+  const lived: Voyage = {
+    ...voyage,
+    stores: spoil(wine?.stores ?? voyage.stores, day).stores,
+    money: ashore && voyage.ashore !== 'new' ? Math.max(0, voyage.money - 1) : voyage.money,
+    crew: fates.filter((f) => !f.died).map((f) => f.sailor),
+  };
+  return fates.reduce((v, fate) => (fate.died ? buried(v, fate.sailor.name, fate.died) : v), lived);
+};
+
+const over = (voyage: Voyage): Voyage => {
+  const end = (how: 'sunk' | 'lost', text: string) => withLog({ ...voyage, ended: { how, text } }, text);
+  if (voyage.hull <= 0) return end('sunk', 'Her hull gave way and she sank');
+  return voyage.crew.length === 0 ? end('lost', 'Nobody was left to sail her') : voyage;
+};
+
+/** One day, at sea or ashore. */
+export const advanceDay = (voyage: Voyage): Voyage => {
+  if (voyage.ended) return voyage;
+  const dusk = over(live(voyage.ashore ? gather(voyage) : rain(sailOn(voyage))));
+  return { ...dusk, day: voyage.day + 1 };
+};
+
+const MOST_ORDERS = 200;
+export type Captain = (view: Known) => Command | undefined;
+
+/** The automatic captain gives the day's orders through the same door as a player, knowing no more than a player. */
+export const commandShip = (voyage: Voyage, captain: Captain = nextOrder): Voyage => {
+  let now = voyage;
+  for (let i = 0; i < MOST_ORDERS; i++) {
+    const command = now.ended ? undefined : captain(known(now));
+    if (!command) return now;
+    const outcome = attempt(now, command);
+    if ('problem' in outcome) throw new Error(`Captain's ${command.type} was refused: ${outcome.problem}`);
+    now = outcome.voyage;
+  }
+  throw new Error('The captain could not make up their mind');
+};
+
+export const playDay = (voyage: Voyage): Voyage => advanceDay(voyage.auto ? commandShip(voyage) : voyage);

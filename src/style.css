@@ -1,0 +1,280 @@
+:root {
+  color-scheme: light;
+  --ink: #3a2418;
+  --paper: #f7ecd0;
+  --edge: #8a6238;
+  --red: #8c2f22;
+  --sea: #2f5d6b;
+  font:
+    16px / 1.4 Georgia,
+    "Times New Roman",
+    serif;
+  color: var(--ink);
+  background: #ecdcb6;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  height: 100dvh;
+  overflow: hidden;
+}
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  touch-action: manipulation;
+}
+#bar,
+#panel,
+#log,
+#card {
+  position: fixed;
+  background: var(--paper);
+  border: 2px solid var(--edge);
+}
+#bar {
+  inset: 0 0 auto;
+  min-height: 3.4rem;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  border-width: 0 0 2px;
+}
+#bar p {
+  flex: 1;
+  margin: 0;
+}
+#panel {
+  top: 3.4rem;
+  bottom: 0;
+  left: 0;
+  width: 24rem;
+  padding: 12px 14px;
+  overflow: auto;
+  border-width: 0 2px 0 0;
+}
+#log {
+  right: 12px;
+  bottom: 28px;
+  width: 21rem;
+  max-height: 15rem;
+  padding: 8px 12px;
+  overflow: auto;
+}
+#card {
+  top: 50%;
+  left: calc(50% + 12rem);
+  width: min(29rem, calc(100vw - 24px));
+  padding: 18px 22px;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 6px 30px rgb(58 36 24 / 35%);
+}
+body[data-ended]:not([data-ended=""]) #card {
+  top: auto;
+  bottom: 28px;
+  transform: translateX(-50%);
+}
+body[data-ended]:not([data-ended=""]) #log {
+  display: none;
+}
+#build {
+  position: fixed;
+  right: 12px;
+  bottom: 5px;
+}
+h1,
+h2,
+h3 {
+  margin: 0 0 4px;
+  color: var(--red);
+  line-height: 1.2;
+}
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+h2 {
+  font-size: 1.2rem;
+}
+h3 {
+  margin-top: 12px;
+  font-size: 1rem;
+}
+p {
+  margin: 4px 0 8px;
+}
+ul,
+ol {
+  margin: 4px 0 8px;
+  padding-left: 1.2rem;
+}
+#log ol {
+  padding: 0;
+  list-style: none;
+}
+#log li {
+  margin-bottom: 4px;
+}
+#log span {
+  color: var(--red);
+}
+#log small {
+  display: block;
+  padding-left: 1rem;
+}
+small {
+  font-size: 0.84rem;
+  color: #6b4d38;
+}
+button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 0.93rem;
+  color: var(--ink);
+  background: #ead6a6;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: #dfc385;
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--sea);
+  outline-offset: 1px;
+}
+button[aria-pressed="true"],
+button.main {
+  color: #fff8e4;
+  background: var(--sea);
+  border-color: var(--sea);
+}
+button.main:hover:not(:disabled) {
+  background: #234854;
+}
+button:disabled {
+  color: #7d6b5a;
+  background: #efe5cc;
+  border-color: #cdb98f;
+  cursor: default;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.news {
+  margin-bottom: 10px;
+  padding: 6px 10px 10px;
+  background: #dbe5dc;
+  border-left: 4px solid var(--sea);
+}
+.helm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.compass {
+  width: 10rem;
+}
+.compass circle {
+  fill: #fffaea;
+  stroke: var(--ink);
+}
+.compass text {
+  font-size: 11px;
+  text-anchor: middle;
+  fill: var(--ink);
+}
+.compass .against {
+  fill: rgb(165 40 27 / 22%);
+}
+.compass line {
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.compass .course {
+  stroke: var(--ink);
+  stroke-width: 5;
+}
+.compass .wind {
+  stroke: var(--sea);
+  stroke-dasharray: 4 5;
+}
+.compass .coast {
+  stroke: #7a8b2c;
+  stroke-width: 9;
+}
+.meter {
+  display: grid;
+  grid-template-columns: 4rem 1fr 5rem;
+  align-items: center;
+  gap: 8px;
+}
+.meter i {
+  height: 10px;
+  background: #e2d2ab;
+  border: 1px solid var(--edge);
+}
+.meter b {
+  display: block;
+  height: 100%;
+  background: #6d8232;
+}
+.meter.poor b {
+  background: #c27a1c;
+}
+.meter.bad b {
+  background: #a5281b;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 4px 3px;
+  text-align: left;
+  border-top: 1px solid #d9c493;
+}
+th small {
+  display: block;
+  font-weight: 400;
+}
+td.row {
+  flex-wrap: nowrap;
+}
+@media (max-width: 759px) {
+  #bar {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 6px 10px;
+  }
+  #bar p {
+    flex-basis: 60%;
+    font-size: 0.9rem;
+  }
+  #panel {
+    top: auto;
+    width: 100%;
+    height: 48dvh;
+    border-width: 2px 0 0;
+  }
+  #log,
+  #build {
+    display: none;
+  }
+  #card {
+    left: 50%;
+  }
+}

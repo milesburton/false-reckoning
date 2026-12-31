@@ -1,0 +1,54 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+const day = (page: Page) => page.evaluate(() => Number(document.body.dataset.day));
+const open = async (page: Page, query: string) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(query);
+  await page.waitForSelector('body[data-ready]');
+  return errors;
+};
+
+test('an automatic captain finds land and gets home', async ({ page }) => {
+  const errors = await open(page, '/?seed=7&pace=40');
+  await press(page, 'Watch an automatic captain');
+  await page.waitForSelector('body[data-found="yes"]', { timeout: 60_000 });
+  await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
+  await expect(page.locator('#card')).toContainText('where you really went');
+  expect(errors).toEqual([]);
+});
+
+test('a voyage by hand: buy, sail, steer, and carry on after a reload', async ({ page }) => {
+  const errors = await open(page, '/?pace=4');
+  await press(page, 'I will be captain');
+  await press(page, 'Buy what the pilot advises');
+  await press(page, 'Buy 1 water');
+  await press(page, 'SW');
+  await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(0);
+  if (await page.getByRole('button', { name: 'Pause' }).isVisible()) await press(page, 'Pause');
+  await press(page, 'Turn right');
+  await expect(page.locator('#panel')).toContainText('Course: WSW');
+  await page.keyboard.press('ArrowRight');
+  await page.mouse.click(420, 760);
+  await expect(page.locator('#panel')).toContainText(/Course: (SW|SSW|WSW)/);
+  const before = await day(page);
+  await page.reload();
+  await page.waitForSelector('body[data-ready]');
+  expect(await day(page)).toBe(before);
+  await expect(page.locator('#panel')).toContainText('Course:');
+  await press(page, 'Sail on');
+  await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(before);
+  expect(errors).toEqual([]);
+});
+
+test('automatic can be switched on and off at sea', async ({ page }) => {
+  await open(page, '/?seed=5&pace=20');
+  await press(page, 'Watch an automatic captain');
+  await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(3);
+  await press(page, 'Automatic');
+  await expect(page.getByRole('button', { name: 'Automatic' })).toHaveAttribute('aria-pressed', 'false');
+  await press(page, 'Automatic');
+  const now = await day(page);
+  await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(now + 3);
+});
