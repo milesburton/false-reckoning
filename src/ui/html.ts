@@ -15,7 +15,10 @@ export type Ask =
         | 'cancel-new'
         | 'captain'
         | 'watch'
-        | 'carry-on';
+        | 'carry-on'
+        | 'closer'
+        | 'further'
+        | 'find-ship';
     };
 
 const ENTITIES: Readonly<Record<string, string>> = {

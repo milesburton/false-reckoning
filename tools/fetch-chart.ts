@@ -68,14 +68,27 @@ const work = mkdtempSync(join(tmpdir(), 'false-reckoning-chart-'));
 try {
   writeFileSync(join(work, 'land.zip'), bytes);
   execFileSync('unzip', ['-qo', join(work, 'land.zip'), '-d', work]);
-  const rings = readRings(readFileSync(join(work, 'ne_50m_land.shp')))
-    .filter((ring) => ring.some(inside) && (area(ring) > SMALLEST || nearPort(ring)))
-    .map((ring) => thin(ring, area(ring) > SMALLEST ? STEP : 0.01))
-    .filter((ring) => ring.length > 2)
-    // Longitude and latitude in hundredths of a degree, one after the other.
-    .map((ring) => ring.flatMap(([x, y]) => [Math.round(x * 100), Math.round(y * 100)]));
-  writeFileSync('src/content/land.json', `${JSON.stringify(rings)}\n`);
-  console.log(`${rings.length} outlines, ${rings.reduce((n, r) => n + r.length / 2, 0)} points`);
+  const all = readRings(readFileSync(join(work, 'ne_50m_land.shp')));
+  const sailed = (ring: readonly Point[]) => ring.some(inside);
+  /** Longitude and latitude in hundredths of a degree, one after the other. */
+  const write = (file: string, rings: readonly (readonly Point[])[]): void => {
+    const flat = rings
+      .filter((ring) => ring.length > 2)
+      .map((ring) => ring.flatMap(([x, y]) => [Math.round(x * 100), Math.round(y * 100)]));
+    writeFileSync(file, `${JSON.stringify(flat)}\n`);
+    console.log(`${file}: ${flat.length} outlines, ${flat.reduce((n, r) => n + r.length / 2, 0)} points`);
+  };
+  write(
+    'src/content/land.json',
+    all
+      .filter((ring) => sailed(ring) && (area(ring) > SMALLEST || nearPort(ring)))
+      .map((ring) => thin(ring, area(ring) > SMALLEST ? STEP : 0.01)),
+  );
+  // The rest of the world is only for looking at, so it can be rough.
+  write(
+    'src/content/far-land.json',
+    all.filter((ring) => !sailed(ring) && area(ring) > 0.4).map((ring) => thin(ring, 0.35)),
+  );
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

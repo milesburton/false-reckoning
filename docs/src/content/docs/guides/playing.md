@@ -5,9 +5,9 @@ description: How to sail, and what to watch.
 
 1. **Hire people.** Each has a trade, a temper and something they want. Fearful people cost no less.
 2. **Buy stores.** The pilot's advice is a fair start. Water is the heaviest thing aboard, and turns foul after ten weeks.
-3. **Set a course.** Click the chart, use the arrow keys, or press the buttons beside the compass. The red part of the
+3. **Set a course.** Click the globe, use the arrow keys, or press the buttons beside the compass. The red part of the
    compass is too close to the wind to sail.
-4. **Watch the smudge.** Wherever the chart shows the ship, she is really somewhere in the blue smudge, about nine times in
+4. **Watch the smudge.** Wherever the globe shows the ship, she is really somewhere in the blue smudge, about nine times in
    ten. It shrinks north to south on a clear night, and vanishes when you sight a coast you know.
 5. **Go ashore.** Days on a new coast fill the water casks and cure the sick.
 6. **Keep them with you.** The bar shows how many are loyal, and the list says what is on each mind. Muttering is a warning.
@@ -16,6 +16,18 @@ description: How to sail, and what to watch.
 The game pauses when something needs you: land, a storm, a death, or a course that is barred.
 
 When the voyage ends, a red line shows where you really went.
+
+## The globe
+
+It follows the ship until you move it. Drag to turn it, scroll or pinch to zoom, or use **+** and **−**. Shift and an arrow key
+turns it too. **Follow the ship** goes back.
+
+It starts as an old chart: Europe, Africa and Asia, and blank paper to the west. Land is inked in as you find it. The faint
+curves from one point are steady compass courses, and the rings mark every 15 degrees north and south.
+
+The old world is drawn from modern outlines, so it is far better than any real chart of the time.
+
+## The next voyage
 
 Your next voyage starts with [the chart you brought home](../../reference/atlas/), a different ship and another season. Arrows
 on the chart are winds met before at this time of year.

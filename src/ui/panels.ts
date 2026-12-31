@@ -232,7 +232,7 @@ const atSea = (view: Known, can: Can): string => {
   return `${land}<h2>Course: ${pointOf(view.course)}</h2>
     <div class="helm">${button('◀', { type: 'steer', course: turn(view.course - 22.5) }, { name: 'Turn left' })}${compass(view)}${button('▶', { type: 'steer', course: turn(view.course + 22.5) }, { name: 'Turn right' })}</div>
     <p>${windText(view.wind)}. ${view.barred ? 'Land bars this course.' : against ? 'She cannot sail into it: steer out of the red.' : `About ${miles} miles today.`}</p>
-    <p><small>Click the chart to steer for a place, or use the left and right arrow keys.</small></p>
+    <p><small>Click the globe to steer for a place, drag to turn it, scroll or pinch to zoom, or use the left and right arrow keys. Shift and an arrow turns the globe.</small></p>
     <h3>Sail</h3><p class="row">${choice<Canvas>(
       [
         ['easy', 'Easy'],
@@ -278,7 +278,7 @@ const shop = (view: Known, can: Can): string =>
 
 const ashore = (view: Known, can: Can): string => {
   const hold = `<p>${view.money} ducats. Room for ${roomLeft(view).toFixed(1)} of ${SHIPS[view.ship].hold} tonnes.</p>`;
-  const leave = `<h3>Set sail</h3><div class="helm">${button('SW', { type: 'setSail', course: 225 })}${button('W', { type: 'setSail', course: 270 })}${button('NW', { type: 'setSail', course: 315 })}${button('N', { type: 'setSail', course: 0 })}${button('NE', { type: 'setSail', course: 45 })}${button('E', { type: 'setSail', course: 90 })}</div><p><small>${windText(view.wind)}. You can change course at any time, or click the chart.</small></p>`;
+  const leave = `<h3>Set sail</h3><div class="helm">${button('SW', { type: 'setSail', course: 225 })}${button('W', { type: 'setSail', course: 270 })}${button('NW', { type: 'setSail', course: 315 })}${button('N', { type: 'setSail', course: 0 })}${button('NE', { type: 'setSail', course: 45 })}${button('E', { type: 'setSail', course: 90 })}</div><p><small>${windText(view.wind)}. You can change course at any time, or click the globe.</small></p>`;
   if (view.ashore === 'new')
     return `<h2>An unknown shore</h2><p>People live here. What passes between you is still to be written, from checked sources.</p>
       <p>Each day ashore brings aboard water and fresh food, the sick recover, and the boats chart a little more coast.</p>
@@ -308,6 +308,10 @@ export const bar = (view: Known, name: string, { speed, running, asking }: Clock
     : `${view.ended || ((view.card || view.ashore) && !view.auto) ? '' : running ? button('Pause', { ask: 'pause' }) : button('Sail on', { ask: 'go' }, { className: 'main' })}${[1, 3, 10].map((to) => button(`×${to}`, { ask: 'speed', to }, { pressed: to === speed })).join('')}${button('Automatic', { type: 'setAuto', on: !view.auto }, { pressed: view.auto })}${button('New voyage', { ask: 'new' })}`;
   return `<h1>${escaped(name)}</h1><p><b>${dateText(view)}</b> · day ${view.day} · <span>${escaped(placeText(view))}</span></p><div class="row">${controls}</div>`;
 };
+
+/** Buttons for turning and zooming. The globe follows the ship until somebody moves it. */
+export const lookButtons = (moved: boolean): string =>
+  `${button('+', { ask: 'closer' }, { name: 'Closer' })}${button('−', { ask: 'further' }, { name: 'Further away' })}${moved ? button('Follow the ship', { ask: 'find-ship' }) : ''}`;
 
 export const logList = (view: Known): string =>
   `<h2>Log</h2><ol>${view.log

@@ -3,7 +3,7 @@
 A short-run sailing game set in the 1490s. Find land across the Atlantic, and get home to tell of it. The chart shows only where
 you think you are.
 
-**Status:** stage 3 of 7. A whole voyage can be played by hand or watched on automatic, on a flat chart. The crew have
+**Status:** stage 4 of 7. A whole voyage can be played by hand or watched on automatic, on an old chart wrapped round a globe. The crew have
 tempers and wants of their own, and may turn on you. A chart
 brought home helps the next voyage, mistakes and all; the winds are real monthly averages. See the [roadmap](docs/src/content/docs/reference/roadmap.md).
 

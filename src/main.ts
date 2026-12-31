@@ -1,6 +1,6 @@
 import './style.css';
 import { APP_NAME } from './config.ts';
-import { PLACES, type Place } from './content/places.ts';
+import type { Place } from './content/places.ts';
 import { type Atlas, chartsFrom, EMPTY, remember } from './sim/atlas.ts';
 import { nextOrder } from './sim/captain.ts';
 import { attempt } from './sim/commands.ts';
@@ -10,17 +10,28 @@ import type { Command, Voyage } from './sim/types.ts';
 import { advanceDay, createVoyage, playDay } from './sim/voyage.ts';
 import { createSaves } from './storage.ts';
 import { type Ask, show } from './ui/html.ts';
-import { bar, cardText, ending, logList, panel, resultText, welcome } from './ui/panels.ts';
+import { bar, cardText, ending, logList, lookButtons, panel, resultText, welcome } from './ui/panels.ts';
 import { drawChart } from './view/chart.ts';
-import { type Frame, frameFor, placeAt } from './view/projection.ts';
+import {
+  between,
+  type Camera,
+  cameraFor,
+  dragged,
+  type Frame,
+  frameOf,
+  placeAt,
+  type Room,
+  zoomed,
+} from './view/globe.ts';
 
 const find = <T extends Element>(selector: string): T => {
   const element = document.querySelector<T>(selector);
   if (!element) throw new Error(`The page has no ${selector}`);
   return element;
 };
-const [canvas, barBox, panelBox, logBox, card] = [
+const [canvas, lookBox, barBox, panelBox, logBox, card] = [
   find<HTMLCanvasElement>('#chart'),
+  find<HTMLElement>('#look'),
   find<HTMLElement>('#bar'),
   find<HTMLElement>('#panel'),
   find<HTMLElement>('#log'),
@@ -55,7 +66,13 @@ const page = {
   problem: '',
   aim: undefined as Place | undefined,
   frame: undefined as Frame | undefined,
+  /** The view on screen, and the one chosen by hand if there is one. */
+  camera: undefined as Camera | undefined,
+  chosen: undefined as Camera | undefined,
+  room: { width: 0, height: 0, left: 0, top: 0, bottom: 0 } as Room,
+  /** The panels need writing again, or only the globe. */
   dirty: true,
+  moved: true,
 };
 
 const keep = (atlas: Atlas): void => {
@@ -86,6 +103,7 @@ const begin = (auto: boolean): void => {
     over: 0,
     news: '',
     problem: '',
+    chosen: undefined,
   });
 };
 /** Things a captain would want to be woken for. */
@@ -114,6 +132,27 @@ const stock = (): void => {
   }
 };
 
+/** Room to sail in, and everywhere she has been or been told of. */
+const following = (): Camera => {
+  const { voyage } = page;
+  const { doubt, reckoning } = known(voyage);
+  return cameraFor([
+    [44, -4],
+    [13, -50],
+    ...voyage.track,
+    ...voyage.coast,
+    ...voyage.charts.land,
+    ...(revealed(voyage) ?? []),
+    shift(reckoning.at, 0, -2 * doubt.east),
+  ]);
+};
+const view = (): Camera => page.chosen ?? page.camera ?? following();
+const look = (camera: Camera): void => {
+  if (!page.chosen) page.dirty = true;
+  page.chosen = camera;
+  page.moved = true;
+};
+
 const ask = (request: Ask): void => {
   page.dirty = true;
   switch (request.ask) {
@@ -130,6 +169,13 @@ const ask = (request: Ask): void => {
       return;
     case 'rest':
       change(advanceDay(page.voyage));
+      return;
+    case 'closer':
+    case 'further':
+      look(zoomed(view(), request.ask === 'closer' ? 1.4 : 1 / 1.4));
+      return;
+    case 'find-ship':
+      page.chosen = undefined;
       return;
     case 'stock':
       stock();
@@ -168,15 +214,53 @@ const steerable = () =>
   page.started && !page.voyage.card && !page.news && !page.voyage.ended && !page.voyage.auto;
 const pointed = (event: PointerEvent): Place | undefined =>
   page.frame && steerable() ? placeAt(page.frame, event.clientX, event.clientY) : undefined;
-canvas.addEventListener('pointermove', (event) => {
-  page.aim = event.pointerType === 'mouse' ? pointed(event) : undefined;
-  page.dirty = true;
+/** Fingers or a mouse button held down on the globe. */
+const held = new Map<number, readonly [number, number]>();
+let travelled = 0;
+const spread = (): number => {
+  const [a, b] = [...held.values()];
+  return a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0;
+};
+canvas.addEventListener('pointerdown', (event) => {
+  if (held.size === 0) travelled = 0;
+  held.set(event.pointerId, [event.clientX, event.clientY]);
+  canvas.setPointerCapture(event.pointerId);
 });
+/** A press that wanders less than this many pixels is a click. */
+const STILL = 6;
+canvas.addEventListener('pointermove', (event) => {
+  const before = held.get(event.pointerId);
+  page.moved = true;
+  if (!before || !page.frame) {
+    page.aim = event.pointerType === 'mouse' ? pointed(event) : undefined;
+    return;
+  }
+  const [right, down] = [event.clientX - before[0], event.clientY - before[1]];
+  travelled += Math.hypot(right, down);
+  const apart = spread();
+  held.set(event.pointerId, [event.clientX, event.clientY]);
+  if (travelled < STILL) return;
+  page.aim = undefined;
+  const swung = dragged(view(), page.frame, right / held.size, down / held.size);
+  look(apart > 0 ? zoomed(swung, spread() / apart) : swung);
+  page.camera = page.chosen;
+});
+for (const type of ['pointerup', 'pointercancel'] as const)
+  canvas.addEventListener(type, (event) => held.delete(event.pointerId));
 canvas.addEventListener('pointerleave', () => {
   page.aim = undefined;
-  page.dirty = true;
+  page.moved = true;
 });
+canvas.addEventListener(
+  'wheel',
+  (event) => {
+    event.preventDefault();
+    look(zoomed(view(), Math.exp(-Math.max(-120, Math.min(120, event.deltaY)) / 500)));
+  },
+  { passive: false },
+);
 canvas.addEventListener('click', (event) => {
+  if (travelled >= STILL) return;
   const place = pointed(event as PointerEvent);
   if (!place) return;
   const course = courseTo(page.voyage.reckoning.at, place);
@@ -184,7 +268,19 @@ canvas.addEventListener('click', (event) => {
   order({ type: leaving ? 'setSail' : 'steer', course });
   if (leaving && !page.problem) page.running = true;
 });
+const TURNS: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowLeft: [60, 0],
+  ArrowRight: [-60, 0],
+  ArrowUp: [0, 60],
+  ArrowDown: [0, -60],
+};
 document.addEventListener('keydown', (event) => {
+  const swing = event.shiftKey ? TURNS[event.key] : undefined;
+  if (swing && page.frame) {
+    event.preventDefault();
+    look(dragged(view(), page.frame, ...swing));
+    return;
+  }
   if (!steerable() || page.voyage.ashore) return;
   const by = { ArrowLeft: -11.25, ArrowRight: 11.25 }[event.key];
   if (by === undefined) return;
@@ -201,17 +297,13 @@ const draw = (): void => {
   const truth = revealed(voyage);
   const can = (command: Command) => 'voyage' in attempt(voyage, command);
   const [width, height] = [innerWidth, innerHeight];
-  const ratio = Math.min(2, devicePixelRatio || 1);
-  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
-  }
   show(barBox, bar(view, APP_NAME, { speed, running, asking }));
   show(
     panelBox,
     `${page.problem ? `<p class="warn" role="status">${page.problem}.</p>` : ''}${panel(view, started && !voyage.auto ? can : () => false)}`,
   );
   show(logBox, logList(view));
+  show(lookBox, lookButtons(page.chosen !== undefined));
   const worst = truth?.reduce(
     (most, place, i) => Math.max(most, milesBetween(place, voyage.track[i] ?? place)),
     0,
@@ -227,25 +319,13 @@ const draw = (): void => {
   if (says) show(card, says);
   const small = width < 760;
   const top = barBox.getBoundingClientRect().height;
-  page.frame = frameFor(
-    {
-      width,
-      height,
-      top,
-      left: small ? 0 : panelBox.getBoundingClientRect().width,
-      bottom: small ? panelBox.getBoundingClientRect().height : 0,
-    },
-    [
-      ...voyage.track,
-      ...voyage.coast,
-      ...voyage.charts.land,
-      ...(truth ?? []),
-      PLACES.gomera.at,
-      shift(view.reckoning.at, 0, -2 * view.doubt.east),
-    ],
-  );
-  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-  drawChart(pen, page.frame, { view, truth, aim: page.aim });
+  page.room = {
+    width,
+    height,
+    top,
+    left: small ? 0 : panelBox.getBoundingClientRect().width,
+    bottom: small ? panelBox.getBoundingClientRect().height : 0,
+  };
   Object.assign(document.body.dataset, {
     ready: 'yes',
     day: String(voyage.day),
@@ -254,6 +334,22 @@ const draw = (): void => {
     found: voyage.found ? 'yes' : '',
     voyages: String(page.atlas.voyages),
   });
+};
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const drawGlobe = (seconds: number): void => {
+  const { voyage, room } = page;
+  const wanted = page.chosen ?? following();
+  const share = calm.matches ? 1 : 1 - Math.exp(-seconds * 5);
+  page.camera = page.camera ? between(page.camera, wanted, share) : wanted;
+  page.moved = page.camera !== wanted;
+  page.frame = frameOf(room, page.camera);
+  const ratio = Math.min(2, devicePixelRatio || 1);
+  const [wide, high] = [Math.round(room.width * ratio), Math.round(room.height * ratio)];
+  if (canvas.width !== wide || canvas.height !== high) Object.assign(canvas, { width: wide, height: high });
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  drawChart(pen, page.frame, { view: known(voyage), truth: revealed(voyage), aim: page.aim });
+  document.body.dataset.looking = page.camera.at.map((n) => n.toFixed(1)).join(' ');
 };
 
 let last = performance.now();
@@ -273,8 +369,10 @@ const tick = (now: number): void => {
   }
   if (page.dirty) {
     page.dirty = false;
+    page.moved = true;
     draw();
   }
+  if (page.moved) drawGlobe(seconds);
   requestAnimationFrame(tick);
 };
 requestAnimationFrame(tick);

@@ -41,6 +41,18 @@ const second = async (page: Page) => {
   await press(page, 'New voyage');
   await press(page, 'Start again');
 };
+/** Turns the globe by hand: pixels right and down, then steps closer. */
+const swing = (right: number, down: number, closer: number) => async (page: Page) => {
+  await atSea(page);
+  for (let i = 0; i < Math.abs(closer); i++) await press(page, closer > 0 ? 'Closer' : 'Further away');
+  if (right === 0 && down === 0) return;
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  const [x, y] = width < 760 ? [width / 2, height * 0.33] : [width * 0.65, height * 0.45];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + right, y + down, { steps: 6 });
+  await page.mouse.up();
+};
 type Shot = readonly [string, number, number, string, (page: Page) => Promise<void>];
 const FAST = '?seed=7&pace=20';
 const SHOTS: readonly Shot[] = [
@@ -70,6 +82,10 @@ const SHOTS: readonly Shot[] = [
   ],
   ['second', 1280, 800, '?seed=8&pace=20', second],
   ['phone-second', 390, 844, '?seed=8&pace=20', second],
+  ['africa', 1280, 800, FAST, swing(-330, -60, -1)],
+  ['back', 1280, 800, FAST, swing(420, 0, -1)],
+  ['near', 1280, 800, FAST, swing(0, 0, 4)],
+  ['phone-near', 390, 844, FAST, swing(40, 0, 3)],
   ['card', 1280, 800, FAST, untilCard],
   ['phone-card', 390, 844, FAST, untilCard],
   ['phone-start', 390, 844, '?seed=7', async () => {}],

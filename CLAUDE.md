@@ -1,7 +1,7 @@
 # False Reckoning
 
-A short-run sailing game: find America from Spain in the 1490s and get home. Vite and TypeScript, no server; Three.js arrives with
-the globe in stage 4. Docs (Starlight) in `docs/`. The name is a working title, read from `src/config.ts`.
+A short-run sailing game: find America from Spain in the 1490s and get home. Vite and TypeScript, no server. The globe is
+drawn on a 2D canvas (`src/view/globe.ts`). Docs (Starlight) in `docs/`. The name is a working title, read from `src/config.ts`.
 
 - `npm run check` before every commit; conventional commits.
 - `src/sim/` is pure: no DOM, `Math.random` or mutation of state. Randomness is `hash(seed, day, id, salt)` with its own salt.

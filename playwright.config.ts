@@ -6,7 +6,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4640',
     viewport: { width: 1280, height: 800 },
-    launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+    launchOptions: { args: ['--disable-gpu'] },
   },
   webServer: {
     command: 'npm run build && npx vite preview --port 4640 --strictPort --bypass-lock',

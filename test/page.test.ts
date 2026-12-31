@@ -6,7 +6,6 @@ import { createVoyage, playDay } from '../src/sim/voyage.ts';
 import { createSaves } from '../src/storage.ts';
 import { escaped } from '../src/ui/html.ts';
 import { bar, ending, logList, panel, placeText } from '../src/ui/panels.ts';
-import { frameFor, placeAt, project } from '../src/view/projection.ts';
 
 const canIn = (voyage: Voyage) => (command: Command) => 'voyage' in attempt(voyage, command);
 const sailed = (days: number) =>
@@ -34,23 +33,6 @@ describe('panels', () => {
   });
   it('escape text', () => {
     expect(escaped('<b>"&\'')).toBe('&lt;b&gt;&quot;&amp;&#39;');
-  });
-});
-
-describe('chart', () => {
-  const room = { width: 1200, height: 800, left: 380, top: 50, bottom: 0 };
-  it('turns places into pixels and back', () => {
-    const frame = frameFor(room, [[28, -17]]);
-    const [x, y] = project(frame, [30, -30]);
-    const [lat, lon] = placeAt(frame, x, y);
-    expect(lat).toBeCloseTo(30);
-    expect(lon).toBeCloseTo(-30);
-    expect(x).toBeGreaterThan(380);
-  });
-  it('does not hint at how wide the ocean is', () => {
-    const shown = (lon: number) => project(frameFor(room, [[28, lon]]), [28, -60])[0];
-    expect(shown(-17)).toBeLessThan(380);
-    expect(shown(-55)).toBeGreaterThan(380);
   });
 });
 

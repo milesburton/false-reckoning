@@ -28,6 +28,7 @@ export default defineConfig({
           label: 'Decisions',
           items: [
             { label: 'Two positions, one secret', slug: 'decisions/two-positions' },
+            { label: 'A globe drawn with ink', slug: 'decisions/globe' },
             { label: 'A made-up captain in the 1490s', slug: 'decisions/setting' },
           ],
         },

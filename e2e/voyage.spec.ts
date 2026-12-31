@@ -40,8 +40,8 @@ test('a voyage by hand: buy, sail, steer, and carry on after a reload', async ({
   await press(page, 'Turn right');
   await expect(page.locator('#panel')).toContainText('Course: WSW');
   await page.keyboard.press('ArrowRight');
-  await page.mouse.click(420, 760);
-  await expect(page.locator('#panel')).toContainText(/Course: (SW|SSW|WSW)/);
+  await page.mouse.click(700, 700);
+  await expect(page.locator('#panel')).toContainText(/Course: (SW|SSW|WSW|S)\b/);
   const before = await day(page);
   await page.reload();
   await page.waitForSelector('body[data-ready]');
@@ -81,4 +81,65 @@ test('automatic can be switched on and off at sea', async ({ page }) => {
   await press(page, 'Automatic');
   const now = await day(page);
   await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(now + 3);
+});
+
+const looking = (page: Page) => page.evaluate(() => document.body.dataset.looking);
+const steering = (page: Page) => page.locator('.compass').getAttribute('aria-label');
+
+test('the globe turns and zooms without steering the ship', async ({ page }) => {
+  const errors = await open(page, '/?seed=5&pace=20');
+  await press(page, 'Watch an automatic captain');
+  await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(3);
+  await press(page, 'Pause');
+  await press(page, 'Automatic');
+  await page.waitForTimeout(1500);
+  const [before, course] = [await looking(page), await steering(page)];
+  await page.mouse.move(800, 300);
+  await page.mouse.down();
+  await page.mouse.move(950, 380, { steps: 5 });
+  await page.mouse.up();
+  expect(await looking(page)).not.toBe(before);
+  expect(await steering(page)).toBe(course);
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.mouse.wheel(0, -400);
+  await press(page, 'Closer');
+  expect(await steering(page)).toBe(course);
+  await press(page, 'Follow the ship');
+  await expect.poll(() => looking(page)).toBe(before);
+  await expect(page.getByRole('button', { name: 'Follow the ship' })).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('two fingers zoom on a phone, and a tap steers', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await context.newPage();
+  const errors = await open(page, 'http://localhost:4640/?seed=5&pace=20');
+  await press(page, 'Watch an automatic captain');
+  await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(3);
+  await press(page, 'Pause');
+  await press(page, 'Automatic');
+  const course = await steering(page);
+  const fingers = await context.newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', apart: number) =>
+    fingers.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints:
+        type === 'touchEnd'
+          ? []
+          : [
+              { x: 180 - apart, y: 260, id: 0 },
+              { x: 180 + apart, y: 260, id: 1 },
+            ],
+    });
+  await touch('touchStart', 30);
+  for (const apart of [40, 55, 70, 90]) await touch('touchMove', apart);
+  await touch('touchEnd', 0);
+  await expect(page.getByRole('button', { name: 'Follow the ship' })).toBeVisible();
+  expect(await steering(page)).toBe(course);
+  await press(page, 'Follow the ship');
+  await page.waitForTimeout(1200);
+  await page.touchscreen.tap(60, 250);
+  await expect.poll(() => steering(page)).not.toBe(course);
+  expect(errors).toEqual([]);
+  await context.close();
 });
