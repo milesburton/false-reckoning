@@ -4,7 +4,7 @@ A short-run sailing game set in 1491. Find land across the Atlantic, and get hom
 you think you are.
 
 **Status:** stage 2 of 7. A whole voyage can be played by hand or watched on automatic, on a flat chart. The crew have
-tempers, wants and grudges, and may turn on you. See the [roadmap](docs/src/content/docs/reference/roadmap.md).
+tempers and wants of their own, and may turn on you. See the [roadmap](docs/src/content/docs/reference/roadmap.md).
 
 ```bash
 npm install
