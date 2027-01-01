@@ -73,6 +73,17 @@ describe('moods', () => {
   });
 });
 
+describe('the automatic captain', () => {
+  it('settles on a course even with land on every side', () => {
+    const bearings = Array.from({ length: 16 }, (_, i) => i * 22.5);
+    for (const course of [0, 67.5, 90, 200])
+      for (const homebound of [true, false]) {
+        const hemmed: Voyage = { ...atSea(), course, homebound, sight: { shore: 'old', bearings } };
+        expect(commandShip(hemmed).log.filter((e) => e.day === hemmed.day).length).toBeLessThan(8);
+      }
+  });
+});
+
 describe('the false count', () => {
   const lied: Voyage = {
     ...atSea(),

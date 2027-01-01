@@ -1,5 +1,6 @@
 /** Takes pictures of the running game for a person to look at. Usage: node tools/shots.ts <url> <folder> [name] */
 import { chromium, type Page } from '@playwright/test';
+import { seedFor } from './seeds.ts';
 
 const [url = 'http://localhost:4640', folder = 'test-results', only] = process.argv.slice(2);
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
@@ -71,6 +72,8 @@ const aboard = async (page: Page) => {
 };
 type Shot = readonly [string, number, number, string, (page: Page) => Promise<void>];
 const FAST = '?seed=7&pace=20';
+const HOME = `?seed=${seedFor('home')}&pace=20`;
+const LOST = `?seed=${seedFor('overthrown')}&pace=20`;
 const SHOTS: readonly Shot[] = [
   ['start', 1280, 800, '?seed=7', async () => {}],
   ['port', 1280, 800, '?seed=7', byHand],
@@ -79,7 +82,7 @@ const SHOTS: readonly Shot[] = [
     'shore',
     1280,
     800,
-    FAST,
+    HOME,
     async (page) => {
       await press(page, 'Watch an automatic captain');
       await page.waitForSelector('body[data-found="yes"]', { timeout: 60_000 });
@@ -88,13 +91,13 @@ const SHOTS: readonly Shot[] = [
   ],
   ['aboard', 1280, 800, FAST, aboard],
   ['phone-aboard', 390, 844, FAST, aboard],
-  ['end-early', 1280, 800, '?seed=7&pace=20', told('home', 4)],
-  ['end', 1280, 800, '?seed=7&pace=20', told('home', 11)],
-  ['end-chart', 1280, 800, '?seed=7&pace=20', told('home', 10, (page) => press(page, 'Old chart'))],
-  ['end-lost', 1280, 800, '?seed=6&pace=20', told('overthrown', 11)],
-  ['phone-end', 390, 844, '?seed=7&pace=20', told('home', 11)],
-  ['second', 1280, 800, '?seed=8&pace=20', second],
-  ['phone-second', 390, 844, '?seed=8&pace=20', second],
+  ['end-early', 1280, 800, HOME, told('home', 4)],
+  ['end', 1280, 800, HOME, told('home', 11)],
+  ['end-chart', 1280, 800, HOME, told('home', 10, (page) => press(page, 'Old chart'))],
+  ['end-lost', 1280, 800, LOST, told('overthrown', 11)],
+  ['phone-end', 390, 844, HOME, told('home', 11)],
+  ['second', 1280, 800, HOME, second],
+  ['phone-second', 390, 844, HOME, second],
   ['africa', 1280, 800, FAST, swing(-330, -60, -1)],
   ['back', 1280, 800, FAST, swing(420, 0, -1)],
   ['near', 1280, 800, FAST, swing(0, 0, 4)],

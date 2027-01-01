@@ -44,10 +44,10 @@ export const worriesOf = (voyage: Aboard, sailor: Sailor): readonly Worry[] => {
   const hungry = 1 - RATIONS[voyage.ration];
   const long = sailor.want === 'home' ? 1.25 : 1;
   const all: readonly Worry[] = [
-    { why: 'how far we have come', fear: (voyage.told / 27) * ease, trust: 0 },
+    { why: 'how far we have come', fear: (voyage.told / 21.5) * ease, trust: 0 },
     {
       why: 'so long without land',
-      fear: days * 0.8 * ease * long,
+      fear: days * 0.4 * ease * long,
       trust: homeward ? 0 : -days * 0.25 * long,
     },
     { why: 'stores running low', fear: Math.max(0, 40 - left) * 0.9, trust: -Math.max(0, 25 - left) * 0.8 },

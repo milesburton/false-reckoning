@@ -8,7 +8,7 @@ import { withLog } from './log.ts';
 import { averageTrust, isAgainst, stir } from './mood.ts';
 import { turnedBack } from './mutiny.ts';
 import { clamp, hash, pick } from './random.ts';
-import { doubt, takeSight } from './reckoning.ts';
+import { doubt, SIGHT, takeSight } from './reckoning.ts';
 import { SALT } from './salts.ts';
 import { roomLeft } from './ship.ts';
 import { seenAshore } from './shores.ts';
@@ -554,7 +554,10 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     title: 'Too rough to measure',
     text: () =>
       'The star is there, but the ship rolls so hard that nobody can hold the quadrant on it. It is a long time since you were sure how far north you are.',
-    odds: (v) => (!v.ashore && doubt(v.reckoning).north > 42 ? 1.4 : 0),
+    odds: (v) =>
+      !v.ashore && doubt(v.reckoning).north > 1.2 * (hasSkill(v, 'pilot') ? SIGHT.pilot : SIGHT.others)
+        ? 1.4
+        : 0,
     answers: [
       {
         label: 'Keep trying all night',
@@ -566,7 +569,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
           };
           return roll < (hasSkill(v, 'pilot') ? 0.8 : 0.45)
             ? withLog(
-                { ...tired, reckoning: takeSight(v.reckoning, v.truth, v.seed, v.day) },
+                { ...tired, reckoning: takeSight(v.reckoning, v.truth, v.seed, v.day, hasSkill(v, 'pilot')) },
                 'Caught the star between two waves, just before dawn',
               )
             : withLog(tired, 'Tried all night to measure the star, and could not');
@@ -955,7 +958,7 @@ const special = (v: Voyage): CardId | undefined => {
   }
   const gap = (v.logged - v.told) / Math.max(1, v.logged);
   const sharp = v.crew.some((s) => s.skill === 'pilot' || s.skill === 'lookout');
-  if (outbound(v) && v.logged > 500 && gap > 0.05 && roll(SALT.other) < gap * (sharp ? 0.16 : 0.03))
+  if (outbound(v) && v.logged > 500 && gap > 0.05 && roll(SALT.other) < gap ** 2 * (sharp ? 0.24 : 0.04))
     return 'count';
   const near = outbound(v) && landAhead(v.truth) !== undefined;
   return near &&

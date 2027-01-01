@@ -112,10 +112,11 @@ describe('reckoning', () => {
   });
   it('learns only north and south from the stars', () => {
     const before = west(3, 20);
-    const after = takeSight(before, [27, -55], 3, 20);
+    const after = takeSight(before, [27, -55], 3, 20, true);
     expect(doubt(after).east).toBe(doubt(before).east);
     expect(after.at[1]).toBe(before.at[1]);
     expect(doubt(after).north).toBeLessThan(doubt(before).north);
+    expect(doubt(after).north).toBeLessThan(doubt(takeSight(before, [27, -55], 3, 20, false)).north);
   });
 });
 

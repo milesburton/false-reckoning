@@ -9,7 +9,7 @@ import { readCard } from '../sim/cards.ts';
 import { priceIn } from '../sim/commands.ts';
 import type { Known } from '../sim/known.ts';
 import { worriesOf } from '../sim/mood.ts';
-import { BERTHS, HANDS, milesFor, roomLeft } from '../sim/ship.ts';
+import { BERTHS, FEWEST, HANDS, milesFor, roomLeft } from '../sim/ship.ts';
 import { angleBetween, milesBetween, pointOf, turn } from '../sim/sphere.ts';
 import { amountOf, isFood, isWater, servings, wholeUnits } from '../sim/stores.ts';
 import type { Canvas, Command, Ration, Sailor, Tale } from '../sim/types.ts';
@@ -148,6 +148,7 @@ export const moodText = ({ trust, fear }: Pick<Sailor, 'trust' | 'fear'>): reado
           ? ['loyal', 'good']
           : ['with you', 'good'];
 
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const character = (s: Sailor): string => `${TEMPERS[s.temper].about}; ${WANTS[s.want]}`;
 
 const people = (view: Known, can: Can): string => {
@@ -202,7 +203,7 @@ const quay = (view: Known, can: Can): string =>
         .map((s) => {
           const { name, fee, use } = SKILLS[s.skill];
           const hire: Command = { type: 'hire', id: s.id };
-          return `<li><b>${escaped(s.name)}</b> <small>${name.toLowerCase()}, ${fee} ducats</small>${button('Hire', hire, { disabled: !can(hire), name: `Hire ${s.name}` })}<small class="more">${s.skill === 'sailor' ? '' : `${use}. `}${escaped(character(s))}</small></li>`;
+          return `<li><b>${escaped(s.name)}</b> <small>${name.toLowerCase()}, ${fee} ducats</small>${button('Hire', hire, { disabled: !can(hire), name: `Hire ${s.name}` })}<small class="more">${s.skill === 'sailor' ? '' : `${use}. `}${escaped(capital(character(s)))}</small></li>`;
         })
         .join('')}</ul>`;
 
@@ -234,7 +235,7 @@ const atSea = (view: Known, can: Can): string => {
   return `${land}<h2>Course: ${pointOf(view.course)}</h2>
     <div class="helm">${button('◀', { type: 'steer', course: turn(view.course - 22.5) }, { name: 'Turn left' })}${compass(view)}${button('▶', { type: 'steer', course: turn(view.course + 22.5) }, { name: 'Turn right' })}</div>
     <p>${windText(view.wind)}. ${view.barred ? 'Land bars this course.' : against ? 'She cannot sail into it: steer out of the red.' : `About ${miles} miles today.`}</p>
-    <p><small>Click the globe or the sea to steer that way, drag to look round, scroll or pinch to zoom, or use the left and right arrow keys. Shift and an arrow looks round.</small></p>
+    <p><small>Click the globe or the sea to steer that way, drag to look round, and scroll or pinch to zoom.<span class="keys"> The left and right arrow keys steer too. Shift and an arrow looks round.</span></small></p>
     <h3>Sail</h3><p class="row">${choice<Canvas>(
       [
         ['easy', 'Easy'],
@@ -285,11 +286,11 @@ const ashore = (view: Known, can: Can): string => {
     return `<h2>An unknown shore</h2><p>${escaped(view.shore?.text ?? '')}</p>${view.wronged && !view.shore?.quiet ? '<p class="warn">Word of what you did has gone ahead of you. People keep away.</p>' : ''}
       <p>Each day ashore brings aboard water and fresh food, the sick recover, and the boats chart a little more coast.</p>
       <p class="row">${button('Stay a day', { ask: 'rest' }, { className: 'main' })}${button('Throw out old water', { type: 'discard', good: 'water', amount: amountOf(view.stores, 'water') }, { disabled: !can({ type: 'discard', good: 'water', amount: 1 }) })}</p>
-      ${hold}${supplies(view)}${condition(view)}${mending(can)}${people(view, can)}${leave}`;
+      ${hold}${supplies(view)}${leave}${condition(view)}${mending(can)}${people(view, can)}`;
   const { name, about } = SHIPS[view.ship];
   const fitting = view.called.length === 1 ? `<p><b>${name}.</b> ${about}.</p>${pastText(view.charts)}` : '';
   return `<h2>${escaped(PLACES[view.ashore as 'palos'].name)}</h2>${fitting}${hold}${supplies(view)}
-    <p class="row">${button('Hire and buy as advised', { ask: 'stock' })}${button('Rest a day', { ask: 'rest' })}</p>${quay(view, can)}<h3>Stores</h3>${shop(view, can)}${condition(view)}${mending(can)}${people(view, can)}${leave}`;
+    <p class="row">${button('Hire and buy as advised', { ask: 'stock' })}${button('Rest a day', { ask: 'rest' })}</p>${view.crew.length >= FEWEST ? leave : ''}${quay(view, can)}<h3>Stores</h3>${shop(view, can)}${condition(view)}${mending(can)}${people(view, can)}`;
 };
 
 export const panel = (view: Known, can: Can): string => (view.ashore ? ashore(view, can) : atSea(view, can));
@@ -339,7 +340,7 @@ export const welcome = (charts: Charts): string => `<h2>It is the 1490s</h2>
   <li>The stars tell you how far north you are. Nothing tells you how far west.</li>
   <li>The wind that takes you out may not bring you back.</li>
   <li>Bring your chart home and the next captain has it, mistakes and all. If you are lost, so is the chart.</li>
-  <li>Your crew must believe in you. The further they go, the harder that is.</li></ul>
+  <li>Distance frightens your crew. Each day you choose what to tell them: a small lie calms them, and a big one gets noticed.</li></ul>
   ${pastText(charts)}
   <p class="row">${button('I will be captain', { ask: 'captain' }, { className: 'main' })}${button('Watch an automatic captain', { ask: 'watch' })}</p>`;
 

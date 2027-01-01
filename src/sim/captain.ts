@@ -1,6 +1,7 @@
 import { GOOD_IDS, GOODS, type GoodId } from '../content/goods.ts';
 import { SKILLS } from '../content/people.ts';
 import { PLACES, type Place } from '../content/places.ts';
+import { SHIPS } from '../content/ships.ts';
 import { CELL, windsNear } from './atlas.ts';
 import { CARDS, type CardId } from './cards.ts';
 import { priceIn } from './commands.ts';
@@ -136,7 +137,8 @@ const reply = (k: Known, habits: Habits): Order => {
 
 const shopping = (k: Known, habits: Habits): Order => {
   if (!k.ashore || k.ashore === 'new') return undefined;
-  const need = habits.days * k.crew.length;
+  // A larger hold is there to be filled.
+  const need = habits.days * (SHIPS[k.ship].hold / SHIPS.plain.hold) * k.crew.length;
   const wanted: Readonly<Record<GoodId, number>> = {
     water: need / GOODS.water.serves,
     biscuit: (need * 0.5) / GOODS.biscuit.serves,
@@ -326,6 +328,8 @@ export const captainWith =
         ration,
         why: ration === 'full' ? 'There is enough again' : 'It has to last until home',
       };
+    // With land on every side no course looks good for long, so stop changing it.
+    if (k.log.filter((e) => e.day === k.day && e.text.startsWith('Steered')).length >= 3) return undefined;
     const { course, why } = headFor(k, habits, homeward);
     const best = bestCourse(k, course, homeward && k.reckoning.at[1] > -16);
     return angleBetween(best, k.course) > 6 ? { type: 'steer', course: best, why } : undefined;

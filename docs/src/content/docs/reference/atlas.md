@@ -14,8 +14,8 @@ Ships, money and people never carry over. Knowledge does, but only if the ship c
 
 When a later ship sees the same coast, it is redrawn at the average of the two, leaning towards the pilot who was surer.
 
-This helps less than you might expect. Coast seen once is typically drawn 224 miles out, and coast seen three times 193. Every
-pilot is carried by the same current without feeling it, so they all make much the same mistake. Trust the latitude of charted
+This helps less than you might expect. The coast on a chart is about 250 miles out on average after one voyage, and still about
+250 after six. Every pilot is carried by the same current without feeling it, so they all make much the same mistake. Trust the latitude of charted
 land, not its distance.
 
 ## When you do not
@@ -36,8 +36,8 @@ position right, because the chart may be wrong.
 The automatic captain guesses a latitude to sail west along. With charts, it uses the one where the best wind was met, or looks
 a little further south if that was the edge of what is known.
 
-Over 800 runs of six voyages, the first voyage got home 55% of the time. Voyages four to six got home 67% of the time with the
-atlas, and 57% when the same voyages were sailed without it.
+Over 400 runs of six voyages, voyages four to six got home 68% of the time with the atlas, and 61% when the same voyages were
+sailed without it.
 
 ## How the real position stays hidden
 
@@ -54,9 +54,9 @@ The atlas is saved in your browser, apart from the voyage. **New voyage**, then 
 
 | Ship | Hold | Speed | Wear | Purse |
 | --- | --- | --- | --- | --- |
-| Plain and sound | 11.5 tonnes | 100% | 100% | 310 ducats |
-| Roomy | 12.8 tonnes | 95% | 100% | 310 ducats |
-| Quick and narrow | 10.6 tonnes | 108% | 100% | 310 ducats |
-| Old and cheap | 11.5 tonnes | 100% | 150% | 350 ducats |
+| Plain and sound | 11.5 tonnes | 100% | 100% | 325 ducats |
+| Roomy | 13.5 tonnes | 97% | 100% | 345 ducats |
+| Quick and narrow | 10.6 tonnes | 106% | 100% | 310 ducats |
+| Old and cheap | 11.5 tonnes | 100% | 170% | 345 ducats |
 
 The calendar never names a year. Every voyage is some spring, summer or autumn in the 1490s.

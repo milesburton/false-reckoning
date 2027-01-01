@@ -13,7 +13,7 @@ The simulation keeps two positions: the real one and the pilot's.
 - The pilot judges speed by eye, and is wrong by the same share all voyage: usually within 8%.
 - Each day adds about 7 miles of chance error each way.
 - Currents carry the ship and nobody aboard can feel them.
-- On a clear night the stars give the latitude to about 35 miles. They never improve east or west.
+- On a clear night the stars give the latitude, to about 60 miles with a pilot and 100 without. They never improve east or west.
 - Sighting a known coast puts everything right.
 
 Over 500 automatic voyages the ship was inside the smudge 94% of the time.

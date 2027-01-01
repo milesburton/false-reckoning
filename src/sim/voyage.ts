@@ -152,8 +152,9 @@ const sailOn = (voyage: Voyage): Voyage => {
   const run = runOf(voyage, wind);
   const damage = wear(voyage, wind);
   const guessed = reckon(voyage.reckoning, seed, day, course, run.miles);
-  const starlit = clearNight(seed, day, wind.kind === 'storm', hasSkill(voyage, 'pilot'))
-    ? takeSight(guessed, run.at, seed, day)
+  const pilot = hasSkill(voyage, 'pilot');
+  const starlit = clearNight(seed, day, wind.kind === 'storm', pilot)
+    ? takeSight(guessed, run.at, seed, day, pilot)
     : guessed;
   const sure = run.sight && run.sight.shore !== 'new';
   const { sight: _, ...rest } = voyage;

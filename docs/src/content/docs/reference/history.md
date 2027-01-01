@@ -43,7 +43,7 @@ against him". The game's mutinies are invented.
 
 ## The game's numbers
 
-**Latitude: the game is too kind.** A sight in the game leaves a doubt of 35 miles.
+**Latitude.** A sight in the game leaves a doubt of 60 miles with a pilot aboard and 100 without. Real ones ran from 30 to 136:
 
 | Who and when | Error | In miles |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ against him". The game's mutinies are invented.
 | Magellan's pilots, 1519 to 1522 | Almost always within half a degree | 30 |
 
 These come from [Vanin, 2022](https://arxiv.org/pdf/2209.02371), a preprint by an independent scholar. In 1492 Columbus did far
-worse: he read 42 degrees where he was near 20. Harder sights would change the balance of the game, so they wait for stage 7.
+worse: he read 42 degrees where he was near 20.
 
 **Stores.** The *Niña* in 1498 carried wheat, flour, wine, sea biscuit, olive oil, garbanzos, cheese, salt pork, vinegar,
 fatback, sardines and raisins, says the same Florida Museum page. The game has fewer kinds. Weights and prices are invented.

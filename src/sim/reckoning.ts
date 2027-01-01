@@ -15,7 +15,8 @@ export interface Reckoning {
 const LOG = 0.08;
 const DAILY = 7;
 const UNSEEN = 8;
-export const SIGHT = 35;
+/** Miles a star sight may be out: with a pilot to take it, and without. */
+export const SIGHT = { pilot: 60, others: 100 } as const;
 const KNOWN = 4;
 
 /** A bell-shaped random number: mostly within 1 of 0. */
@@ -61,11 +62,20 @@ export const clearNight = (seed: number, day: number, stormy: boolean, pilot: bo
   !stormy && hash(seed, day, SALT.sky) < (pilot ? 0.55 : 0.2);
 
 /** A sight of the stars puts right how far north she is. It says nothing of how far west. */
-export const takeSight = (reckoning: Reckoning, truth: Place, seed: number, day: number): Reckoning =>
-  doubt(reckoning).north <= SIGHT
+export const takeSight = (
+  reckoning: Reckoning,
+  truth: Place,
+  seed: number,
+  day: number,
+  pilot: boolean,
+): Reckoning => {
+  const error = pilot ? SIGHT.pilot : SIGHT.others;
+  // No use unless it is better than the guess they have already.
+  return doubt(reckoning).north <= error
     ? reckoning
     : {
         ...reckoning,
-        at: [truth[0] + (SIGHT * spread(seed, day, SALT.sight)) / 60, reckoning.at[1]],
-        north: { miles: 0, days: 0, start: SIGHT },
+        at: [truth[0] + (error * spread(seed, day, SALT.sight)) / 60, reckoning.at[1]],
+        north: { miles: 0, days: 0, start: error },
       };
+};

@@ -1,4 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
+import { seedFor } from '../tools/seeds.ts';
+
+const HOME = seedFor('home');
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const day = (page: Page) => page.evaluate(() => Number(document.body.dataset.day));
@@ -11,7 +14,7 @@ const open = async (page: Page, query: string) => {
 };
 
 test('an automatic captain finds land and gets home', async ({ page }) => {
-  const errors = await open(page, '/?seed=8&pace=40');
+  const errors = await open(page, `/?seed=${HOME}&pace=40`);
   await press(page, 'Watch an automatic captain');
   await page.waitForSelector('body[data-found="yes"]', { timeout: 60_000 });
   await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
@@ -151,7 +154,7 @@ const shown = (page: Page) => page.evaluate(() => document.body.dataset.shown);
 test('the end is told on the satellite picture, and the old chart comes back on request', async ({
   page,
 }) => {
-  const errors = await open(page, '/?seed=8&pace=40');
+  const errors = await open(page, `/?seed=${HOME}&pace=40`);
   await press(page, 'Watch an automatic captain');
   await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
   await press(page, 'Automatic');
@@ -168,7 +171,7 @@ test('the end is told on the satellite picture, and the old chart comes back on 
 
 test('the end is still told when the picture cannot be fetched', async ({ page }) => {
   await page.route('**/earth*.webp', (route) => route.abort());
-  const errors = await open(page, '/?seed=8&pace=40');
+  const errors = await open(page, `/?seed=${HOME}&pace=40`);
   await press(page, 'Watch an automatic captain');
   await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
   await press(page, 'Automatic');

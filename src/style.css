@@ -365,6 +365,13 @@ td.row {
   font-size: 1.15rem;
 }
 @media (max-width: 759px) {
+  .keys {
+    display: none;
+  }
+  #bar button {
+    padding: 5px;
+    font-size: 0.8rem;
+  }
   #bar {
     flex-wrap: wrap;
     gap: 4px 10px;

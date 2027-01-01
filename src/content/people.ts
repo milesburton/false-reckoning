@@ -45,7 +45,11 @@ export const SKILLS: Readonly<
   Record<Skill, { readonly name: string; readonly fee: number; readonly use: string }>
 > = {
   sailor: { name: 'Sailor', fee: 3, use: 'Works the ship' },
-  pilot: { name: 'Pilot', fee: 10, use: 'Reads the stars more often, but can tell when your count is false' },
+  pilot: {
+    name: 'Pilot',
+    fee: 10,
+    use: 'Reads the stars better and more often, but can tell when your count is false',
+  },
   carpenter: { name: 'Carpenter', fee: 8, use: 'Mends more with each load of timber' },
   cook: { name: 'Cook', fee: 6, use: 'Better meals keep people on your side' },
   surgeon: { name: 'Surgeon', fee: 9, use: 'Helps the sick recover' },
