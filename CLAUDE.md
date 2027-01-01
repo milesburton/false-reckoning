@@ -13,5 +13,6 @@ drawn on a 2D canvas (`src/view/globe.ts`); the view from the ship and the Earth
 - People already lived in America: say "reached", never "discovered". Taking people is never something the player can do.
 - CC0, public domain or credited NASA data only, recorded in `docs/.../reference/credits.md`.
 - No sound.
-- Private repository, nothing published, until Miles says it is ready. Keep homelab details out of it.
+- Public repository, live at https://milesburton.com/false-reckoning/. Every push to `main` deploys once CI passes.
+  Keep homelab details out of it.
 - Explanations go in `docs/`; code comments stay short.

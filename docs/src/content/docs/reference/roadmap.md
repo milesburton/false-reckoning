@@ -3,7 +3,7 @@ title: Roadmap
 description: The seven stages, and what each one adds.
 ---
 
-Each stage is a GitHub issue with its tasks as a checklist. Stages 1 to 6 are done, and most of 7.
+Each stage is a GitHub issue with its tasks as a checklist. All seven are built; only a test on a real phone is left.
 
 1. **The voyage.** Free sailing, true and believed position, stores, landfall and home, first on a flat chart.
 2. **The people.** Individuals, stating the distance sailed, mutiny and event cards. Then a pause to decide if it is fun.

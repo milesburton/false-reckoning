@@ -11,4 +11,4 @@ If you come home, the next captain has your chart, mistakes and all. If you do n
 
 An automatic captain can play the whole game. It is given only what a player can see.
 
-The game is being built in stages. The [roadmap](./reference/roadmap/) says what exists.
+All seven stages are built. The [roadmap](./reference/roadmap/) says what each one added.

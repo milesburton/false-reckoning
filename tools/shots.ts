@@ -64,7 +64,7 @@ const told = (how: string, seconds: number, then?: (page: Page) => Promise<void>
 };
 const aboard = async (page: Page) => {
   await press(page, 'Watch an automatic captain');
-  await page.waitForSelector('body[data-day="12"]', { timeout: 60_000 });
+  await page.waitForSelector('body[data-found="yes"]', { timeout: 60_000 });
   await press(page, 'Pause');
   await press(page, 'See from the ship');
   await page.waitForSelector('body[data-sea="land"]', { timeout: 30_000 });
@@ -89,8 +89,8 @@ const SHOTS: readonly Shot[] = [
       await press(page, 'Automatic');
     },
   ],
-  ['aboard', 1280, 800, FAST, aboard],
-  ['phone-aboard', 390, 844, FAST, aboard],
+  ['aboard', 1280, 800, HOME, aboard],
+  ['phone-aboard', 390, 844, HOME, aboard],
   ['end-early', 1280, 800, HOME, told('home', 4)],
   ['end', 1280, 800, HOME, told('home', 11)],
   ['end-chart', 1280, 800, HOME, told('home', 10, (page) => press(page, 'Old chart'))],
