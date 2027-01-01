@@ -6,7 +6,7 @@ export const SHIPS = {
     hold: 11.5,
     pace: 1,
     wear: 1,
-    purse: 325,
+    purse: 410,
   },
   roomy: {
     name: 'A roomy ship',
@@ -14,7 +14,7 @@ export const SHIPS = {
     hold: 13.5,
     pace: 0.97,
     wear: 1,
-    purse: 345,
+    purse: 430,
   },
   quick: {
     name: 'A quick, narrow ship',
@@ -22,15 +22,15 @@ export const SHIPS = {
     hold: 10.6,
     pace: 1.06,
     wear: 1,
-    purse: 310,
+    purse: 405,
   },
   old: {
     name: 'An old, cheap ship',
-    about: 'Leaves you more money, but wears out far faster',
+    about: 'Nothing wrong with her yet, but she wears out far faster',
     hold: 11.5,
     pace: 1,
     wear: 1.7,
-    purse: 345,
+    purse: 415,
   },
 } as const;
 export type ShipId = keyof typeof SHIPS;

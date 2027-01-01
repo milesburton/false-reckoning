@@ -36,7 +36,7 @@ position right, because the chart may be wrong.
 The automatic captain guesses a latitude to sail west along. With charts, it uses the one where the best wind was met, or looks
 a little further south if that was the edge of what is known.
 
-Over 400 runs of six voyages, voyages four to six got home 72% of the time with the atlas, and 66% when the same voyages were
+Over 400 runs of six voyages, voyages four to six got home 73% of the time with the atlas, and 66% when the same voyages were
 sailed without it.
 
 ## How the real position stays hidden
@@ -54,9 +54,9 @@ The atlas is saved in your browser, apart from the voyage. **New voyage**, then 
 
 | Ship | Hold | Speed | Wear | Purse |
 | --- | --- | --- | --- | --- |
-| Plain and sound | 11.5 tonnes | 100% | 100% | 325 ducats |
-| Roomy | 13.5 tonnes | 97% | 100% | 345 ducats |
-| Quick and narrow | 10.6 tonnes | 106% | 100% | 310 ducats |
-| Old and cheap | 11.5 tonnes | 100% | 170% | 345 ducats |
+| Plain and sound | 11.5 tonnes | 100% | 100% | 410 ducats |
+| Roomy | 13.5 tonnes | 97% | 100% | 430 ducats |
+| Quick and narrow | 10.6 tonnes | 106% | 100% | 405 ducats |
+| Old and cheap | 11.5 tonnes | 100% | 170% | 415 ducats |
 
 The calendar never names a year. Every voyage is some spring, summer or autumn in the 1490s.

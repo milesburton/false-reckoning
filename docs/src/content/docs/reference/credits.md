@@ -23,8 +23,12 @@ method is described in Zhang, Bates and Reynolds (2006), *Assessment of composit
 ## History
 
 - The name comes from the journal of Columbus's first voyage, 25 September 1492: "in this manner two reckonings were kept, the
-  shorter one falsified". Read in the abridged translation at the
+  shorter one falsified", in the abridged translation at the
   [Internet History Sourcebook](https://sourcebooks.web.fordham.edu/source/columbus1.asp).
+- The whole journal was then read in [*The Northmen, Columbus and Cabot*](https://gutenberg.org/files/18571/18571-h/18571-h.htm), edited by Olson and
+  Bourne. Public domain in the United States.
+- Crews' pay comes from John Boyd Thacher,
+  [*Christopher Columbus*, volume 1](https://archive.org/details/christophercolu00thacgoog), 1903.
 
 - [The shores](../shores/) gives the sources for the people living where the ship lands.
 - [The history behind it](../history/) gives the sources for the event cards and the game's numbers.

@@ -7,7 +7,7 @@ import { withLog } from './log.ts';
 import { averageTrust, followers, isAgainst, ringleader, stir, touch } from './mood.ts';
 import { turnedBack } from './mutiny.ts';
 import { clamp, hash, pick } from './random.ts';
-import { doubt, SIGHT, takeSight } from './reckoning.ts';
+import { compareCounts, doubt, SIGHT, takeSight } from './reckoning.ts';
 import { SALT } from './salts.ts';
 import { roomLeft } from './ship.ts';
 import { seenAshore } from './shores.ts';
@@ -45,6 +45,16 @@ export type CardId =
   | 'barrel'
   | 'ballast'
   | 'arrest'
+  | 'tears'
+  | 'rudder'
+  | 'stick'
+  | 'compare'
+  | 'reward'
+  | 'bargain'
+  | 'worms'
+  | 'mermaids'
+  | 'shark'
+  | 'split'
   | 'demand'
   | 'deadline'
   | 'attempt';
@@ -103,6 +113,7 @@ const truthOut = (v: Voyage): Voyage => ({ ...v, told: v.logged, tale: 'true' })
 const round = (n: number): number => Math.round(n / 10) * 10;
 const FINE = 15;
 const BRIBE = 5;
+const REWARD = 6;
 const bribe = (v: Pick<Voyage, 'crew'>): number => BRIBE * v.crew.length;
 
 /** Somebody still loyal who is a friend of whoever is angriest. */
@@ -902,6 +913,311 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
       },
     ],
   },
+  tears: {
+    title: 'The last of the land',
+    text: ({ who }) =>
+      `The last hill has gone under the sea behind you. ${who} is weeping, and is not the only one. They do not know when they will see land again.`,
+    odds: (v) => (outbound(v) && daysOut(v) <= 4 && !v.seen.includes('tears') ? 5 : 0),
+    answers: [
+      {
+        label: 'Talk of the land and riches ahead',
+        gist: 'Comforts them now, those here for money most. They will expect it within a month',
+        does: (v) =>
+          withLog(
+            stir(promise(stir(v, 1, -9), 'land', 30), 6, 0, (s) => s.want === 'money'),
+            'Promised them land and riches, and they dried their eyes',
+          ),
+      },
+      {
+        label: 'Let them look back until it is gone',
+        gist: 'A little kindness, and no promises',
+        does: (v) => withLog(stir(v, 3, -3), 'Let everyone stand at the stern until the land was gone'),
+      },
+    ],
+  },
+  rudder: {
+    title: 'The rudder is off',
+    text: ({ who }) =>
+      `The rudder has come off its hinges, and it looks as if somebody helped it. ${who} has been saying since Palos that this voyage is madness.`,
+    odds: (v) =>
+      !v.found && v.called.length === 1 && daysOut(v) > 1 && !v.seen.includes('rudder') ? 1.5 : 0,
+    answers: [
+      {
+        label: 'Mend it, and call it bad luck',
+        gist: 'Costs one timber, and accuses nobody',
+        can: holds('timber', 1),
+        does: (v) => withLog(stir(use(v, 'timber', 1), 2, -1), 'Mended the rudder, and blamed the sea'),
+      },
+      {
+        label: 'Lash it with rope',
+        gist: 'Costs nothing, and strains the stern',
+        does: (v) =>
+          withLog({ ...v, hull: clamp(v.hull - 7, 5, 100) }, 'Lashed the rudder with rope. It will serve'),
+      },
+      {
+        label: 'Accuse the one who grumbled',
+        gist: 'You may be right. If not, they will not forgive it',
+        does: (v, roll, card) => {
+          const mended = { ...v, hull: clamp(v.hull - 7, 5, 100) };
+          return roll < 0.5
+            ? withLog(
+                touch(stir(mended, 3, 2), card.who, -6, -8),
+                `${nameOf(v, card.who)} owned up before everyone, and lashed it back in place`,
+              )
+            : withLog(
+                touch(stir(mended, -3, 2), card.who, -24, 4),
+                `${nameOf(v, card.who)} swore it was nothing but rotten wood, and it was`,
+              );
+        },
+      },
+    ],
+  },
+  stick: {
+    title: 'A carved stick',
+    text: ({ who }) =>
+      `${who} has fished a stick out of the water. Somebody has cut it with a tool. A branch floats beside it, with berries still on it.`,
+    answers: [
+      {
+        label: 'Say that land is days away',
+        gist: 'They will rejoice, and expect it within five days',
+        does: (v) =>
+          withLog(
+            promise(stir(v, 4, -17), 'land', 5),
+            'Passed the stick from hand to hand, and told them land is days away',
+          ),
+      },
+      {
+        label: 'Let them judge for themselves',
+        gist: 'They can see what it is. You promise nothing',
+        does: (v) => withLog(stir(v, 3, -10), 'Passed the stick from hand to hand. Everybody breathed again'),
+      },
+    ],
+  },
+  compare: {
+    title: 'No two counts agree',
+    text: ({ who }) =>
+      `${who} has kept a count of the distance too, and it does not match yours. Others have their own, and they want every count laid on the table.`,
+    odds: (v) =>
+      !v.ashore && v.called.length > 1 && doubt(v.reckoning).east > 150 && !v.seen.includes('compare')
+        ? 1.8
+        : 0,
+    about: (v, roll) => {
+      const pilot = v.crew.find((s) => s.skill === 'pilot');
+      const other = pilot && pick(v.crew.filter(but(pilot.id)), roll);
+      return pilot && other ? [pilot.id, other.id] : undefined;
+    },
+    answers: [
+      {
+        label: 'Lay them side by side',
+        gist: 'You will be surer how far west you are. They will see the true distance, and any lie in it',
+        does: (v) => {
+          const lied = v.told < v.logged * 0.95;
+          const open = { ...v, reckoning: compareCounts(v.reckoning, v.truth, v.seed, v.day) };
+          return lied
+            ? withLog(
+                truthOut(stir(open, v.found ? 0 : -8, v.found ? -2 : 5)),
+                'Compared every count aboard. Everyone saw that yours was false',
+              )
+            : withLog(stir(open, 3, -2), 'Compared every count aboard, and settled on one between them');
+        },
+      },
+      {
+        label: 'Keep yours to yourself',
+        gist: 'They will wonder what you are hiding',
+        does: (v, _, card) =>
+          withLog(touch(stir(v, -1, 0), card.who, -5, 0), 'Would not show anyone your count'),
+      },
+    ],
+  },
+  reward: {
+    title: 'Who saw it first',
+    text: ({ who }) =>
+      `You promised a reward to whoever first saw land. ${who} called out in the night, and everyone heard. But you thought you saw a light hours before, like a candle rising and falling, and told almost nobody.`,
+    about: (v, roll) => {
+      const sharp = v.crew.find((s) => s.skill === 'lookout') ?? pick(v.crew, roll);
+      const other = pick(v.crew.filter(but(sharp.id)), roll);
+      return [sharp.id, other.id];
+    },
+    answers: [
+      {
+        label: 'Pay the one who called out',
+        gist: `${REWARD} ducats`,
+        can: (v) => v.money >= REWARD,
+        does: (v, _, card) =>
+          withLog(
+            touch(stir({ ...v, money: v.money - REWARD }, 4, -2), card.who, 18, -4),
+            `Paid ${nameOf(v, card.who)} for seeing land first`,
+          ),
+      },
+      {
+        label: 'Promise it once you are home',
+        gist: 'Costs nothing now. They may not believe you',
+        does: (v, roll, card) =>
+          heard(v, roll, 0.1)
+            ? withLog(touch(v, card.who, 8, 0), `${nameOf(v, card.who)} will wait for the reward`)
+            : withLog(touch(stir(v, -3, 0), card.who, -10, 0), 'They have heard promises before'),
+      },
+      {
+        label: 'Claim it for yourself',
+        gist: 'You did see a light. Everyone will remember it',
+        does: (v, _, card) =>
+          withLog(
+            stir(touch(stir(v, -8, 0), card.who, -24, 0), -6, 0, (s) => s.want === 'glory'),
+            `Claimed the reward yourself. ${nameOf(v, card.who)} said nothing, and nor did anyone else`,
+          ),
+      },
+    ],
+  },
+  bargain: {
+    title: 'A bad bargain',
+    text: ({ who }) =>
+      `${who} and some others are giving people broken glass and bits of crockery, and taking all the cotton and food they can carry.`,
+    answers: [
+      {
+        label: 'Stop it, and pay a fair price',
+        gist: 'Costs 3 ducats’ worth of goods. Those here for money will grumble',
+        can: (v) => v.money >= 3,
+        does: (v) =>
+          withLog(
+            fresh(
+              stir(stir({ ...v, money: v.money - 3 }, 3, -2), -6, 0, (s) => s.want === 'money'),
+              3,
+            ),
+            'Stopped the cheating and paid a fair price. They brought more food',
+          ),
+      },
+      {
+        label: 'Forbid all trade',
+        gist: 'Nobody is cheated, and nobody is pleased',
+        does: (v) => withLog(stir(v, -3, 0), 'Forbade anyone to trade'),
+      },
+      {
+        label: 'Look the other way',
+        gist: 'Your people are happy. The people here may not be for long',
+        does: (v, roll) => {
+          const glad = fresh(
+            stir(stir(v, 1, 0), 7, 0, (s) => s.want === 'money'),
+            2,
+          );
+          return roll < 0.5
+            ? withLog(glad, 'Let them trade rubbish for food. You are not proud of it')
+            : withLog(
+                { ...glad, wronged: true },
+                'They saw that they were being cheated, and left. They will not come back',
+              );
+        },
+      },
+    ],
+  },
+  worms: {
+    title: 'Worms in the hull',
+    text: () =>
+      'The water here is warm and still, and full of shipworm. Below the waterline you can push a finger into the planks.',
+    answers: [
+      {
+        label: 'Haul her over and scrape her',
+        gist: 'Hard work for everyone, just when they hoped to rest',
+        does: (v) =>
+          withLog(
+            {
+              ...stir(v, -1, 0),
+              hull: clamp(v.hull + 5, 5, 100),
+              crew: stir(v, -1, 0).crew.map((s) => ({ ...s, health: clamp(s.health - 5, 5, 100) })),
+            },
+            'Hauled her over on the beach, scraped off the worms, and tarred her',
+          ),
+      },
+      {
+        label: 'Patch the worst of it',
+        gist: 'Costs one timber',
+        can: holds('timber', 1),
+        does: (v) =>
+          withLog({ ...use(v, 'timber', 1), hull: clamp(v.hull - 3, 5, 100) }, 'Patched the worst planks'),
+      },
+      {
+        label: 'Leave it',
+        gist: 'It is a long way home in a rotten hull',
+        does: (v) => withLog({ ...v, hull: clamp(v.hull - 15, 5, 100) }, 'Left the worms to their work'),
+      },
+    ],
+  },
+  mermaids: {
+    title: 'Mermaids',
+    text: ({ who }) =>
+      `Three heads rise out of the water near the shore, and look at you. ${who} says they are mermaids. They are not as beautiful as they are painted.`,
+    answers: [
+      {
+        label: 'Agree that they are mermaids',
+        gist: 'A story to take home. Some will think it bad luck',
+        does: (v, roll) =>
+          roll < 0.7
+            ? withLog(stir(v, 4, -4), 'Saw three mermaids. Everyone will tell this story at home')
+            : withLog(stir(v, 1, 4), 'Saw three mermaids. Some say it means a wreck'),
+      },
+      {
+        label: 'Say they are some kind of sea cow',
+        gist: 'True, and disappointing',
+        does: (v) => withLog(stir(v, 1, -2), 'Saw three large sea beasts, eating weed'),
+      },
+    ],
+  },
+  shark: {
+    title: 'A very large shark',
+    text: () =>
+      'A shark longer than the boat has been following the ship since dawn. They are tired of old biscuit, and looking at it as hard as it looks at them.',
+    odds: (v) =>
+      v.found && !v.ashore && !v.sight && !v.seen.includes('shark') ? (v.ration === 'full' ? 1.2 : 2.4) : 0,
+    answers: [
+      {
+        label: 'Hook it',
+        gist: 'Fresh food for days, if nobody is hurt',
+        does: (v, roll, card) => {
+          const eaten = fresh(stir(v, 5, -4), 2);
+          return roll < 0.2
+            ? withLog(
+                hurt(eaten, card.who, 25),
+                `Killed the shark and ate it, but its tail caught ${nameOf(v, card.who)}`,
+              )
+            : withLog(eaten, 'Killed the shark and ate it. It was very welcome');
+        },
+      },
+      {
+        label: 'Leave it alone',
+        gist: 'Safe. They will think of it at every meal',
+        does: (v) => withLog(stir(v, -3, 1), 'Left the shark alone. By night it had gone'),
+      },
+    ],
+  },
+  split: {
+    title: 'Every sail split',
+    text: () =>
+      'A squall comes out of the dark and splits every sail she is carrying. She is rolling, and will not answer the helm.',
+    answers: [
+      {
+        label: 'Set the spare canvas',
+        gist: 'Costs one canvas, and a dangerous hour aloft',
+        can: holds('canvas', 1),
+        does: (v, roll, card) => {
+          const set = { ...use(v, 'canvas', 1), sails: clamp(v.sails - 4, 5, 100) };
+          return roll < 0.2
+            ? withLog(
+                hurt(stir(set, 3, 0), card.who, 25),
+                `Set the spare canvas. ${nameOf(v, card.who)} fell from the yard, and lived`,
+              )
+            : withLog(stir(set, 3, -4), 'Set the spare canvas, and she answered the helm again');
+        },
+      },
+      {
+        label: 'Run with no sail at all',
+        gist: 'Nobody climbs. The sails will need a great deal of mending',
+        does: (v) =>
+          withLog(
+            { ...stir(v, 0, 4), sails: clamp(v.sails - 16, 5, 100), hull: clamp(v.hull - 3, 5, 100) },
+            'Ran all night with no sail set',
+          ),
+      },
+    ],
+  },
   demand: {
     title: 'They want to turn back',
     text: ({ who }, view) =>
@@ -1014,16 +1330,21 @@ const special = (v: Voyage): CardId | undefined => {
   const roll = (salt: number) => hash(v.seed, v.day, salt);
   const unseen = (ids: readonly CardId[]) => ids.filter((id) => !v.seen.includes(id));
   if (v.ashore === 'new') {
+    const since = v.day - (v.found?.day ?? v.day);
+    if (since < 4 && !v.seen.includes('reward') && roll(SALT.reward) < 0.5) return 'reward';
+    if (since > 4 && !v.seen.includes('worms') && roll(SALT.reward) < 0.2) return 'worms';
     if (roll(SALT.card) < 0.07 && v.crew.length > 7 && !v.seen.includes('stay')) return 'stay';
     if (roll(SALT.shore) > 0.4 || seenAshore(v).quiet) return undefined;
-    const meetings = unseen(v.wronged ? ['captives'] : ['village', 'trade', 'captives', 'surf']);
+    const meetings = unseen(v.wronged ? ['captives'] : ['village', 'trade', 'captives', 'surf', 'bargain']);
     return meetings[Math.floor(roll(SALT.shoreKind) * meetings.length)];
   }
   if (!v.found && v.sight?.shore === 'new' && !v.seen.includes('aground') && roll(SALT.dark) < 0.4)
     return 'aground';
+  if (v.found && v.sight?.shore === 'new' && !v.seen.includes('mermaids') && roll(SALT.dark) < 0.5)
+    return 'mermaids';
   if (v.found && v.log.some((e) => e.day === v.day - 1 && e.text === 'A storm')) {
     const light = roomLeft(v) > SHIPS[v.ship].hold * 0.28;
-    const troubles = unseen(light ? ['lots', 'barrel', 'ballast'] : ['lots', 'barrel']);
+    const troubles = unseen(light ? ['lots', 'barrel', 'split', 'ballast'] : ['lots', 'barrel', 'split']);
     if (roll(SALT.tempest) < 0.6 && troubles.length > 0)
       return troubles[Math.floor(roll(SALT.shoreKind) * troubles.length)];
   }
@@ -1034,6 +1355,7 @@ const special = (v: Voyage): CardId | undefined => {
   if (v.unrest === 'muttering' && goBetween(v) && !v.seen.includes('peacemaker') && roll(SALT.pair) < 0.4)
     return 'peacemaker';
   const near = outbound(v) && landAhead(v.truth) !== undefined;
+  if (near && !v.seen.includes('stick') && roll(SALT.stick) < 0.2) return 'stick';
   return near &&
     roll(SALT.birds) < (hasSkill(v, 'lookout') ? 0.45 : 0.25) &&
     !v.seen.slice(-3).includes('birds')

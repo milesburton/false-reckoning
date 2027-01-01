@@ -21,6 +21,8 @@ const seeds = Array.from({ length: 60 }, (_, i) => i + 1);
 const all = seeds.map((seed) => sail(seed));
 const first = (how: string) => all.find((v) => v.ended?.how === how) as Voyage;
 const home = first('home');
+/** Lost, with no barrel thrown overboard first. */
+const lost = all.find((v) => v.ended?.how === 'overthrown' && !(v.found && v.barrel)) as Voyage;
 const chart = (voyage: Voyage, at: Place, doubt: number): Voyage => ({
   ...voyage,
   coast: [at],
@@ -60,7 +62,7 @@ describe('a chart that came home', () => {
 });
 
 describe('a ship that is lost', () => {
-  const atlas = remember(EMPTY, first('overthrown'));
+  const atlas = remember(EMPTY, lost);
   it('leaves a rumour and no chart', () => {
     expect(atlas).toMatchObject({ voyages: 1, returned: 0, coast: [], winds: [] });
     expect(atlas.rumours).toHaveLength(1);
@@ -70,13 +72,13 @@ describe('a ship that is lost', () => {
     );
   });
   it('is not remembered for ever', () => {
-    const many = Array.from({ length: 9 }).reduce<Atlas>((a) => remember(a, first('overthrown')), EMPTY);
+    const many = Array.from({ length: 9 }).reduce<Atlas>((a) => remember(a, lost), EMPTY);
     expect(many.voyages).toBe(9);
     expect(many.rumours).toHaveLength(5);
   });
   it('says at the end what is kept', () => {
     expect(ending(known(home), { remarks: [], shores: [] })).toContain('Your chart is kept');
-    expect(ending(known(first('overthrown')), { remarks: [], shores: [] })).toContain('only a rumour');
+    expect(ending(known(lost), { remarks: [], shores: [] })).toContain('only a rumour');
   });
 });
 
@@ -102,7 +104,7 @@ describe('the next voyage', () => {
 });
 
 describe('the saved atlas', () => {
-  const atlas = remember(remember(EMPTY, home), first('overthrown'));
+  const atlas = remember(remember(EMPTY, home), lost);
   it('reloads exactly', () => {
     expect(deserialiseAtlas(serialiseAtlas(atlas))).toEqual(atlas);
     const held = new Map<string, string>();

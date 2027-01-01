@@ -122,8 +122,8 @@ describe('the people of a shore', () => {
   it('are met only where somebody lives', () => {
     const met = (truth: Place) =>
       Array.from({ length: 60 }, (_, seed) =>
-        advanceDay({ ...landing(truth), seed, seen: ['stay'], lastCard: -9 }),
-      ).filter((v) => ['village', 'trade', 'captives', 'surf'].includes(v.card?.id ?? '')).length;
+        advanceDay({ ...landing(truth), seed, seen: ['stay', 'reward'], lastCard: -9 }),
+      ).filter((v) => ['village', 'trade', 'captives', 'surf', 'bargain'].includes(v.card?.id ?? '')).length;
     expect(met([32.3, -64.8])).toBe(0);
     expect(met(SAN_SALVADOR)).toBeGreaterThan(10);
   });

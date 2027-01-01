@@ -1,14 +1,20 @@
 import type { Place } from '../content/places.ts';
 import { hash } from './random.ts';
 import { SALT } from './salts.ts';
-import { along, shift } from './sphere.ts';
+import { along, offset, shift } from './sphere.ts';
 
 /** Where the pilot believes the ship is, and what has gone into the guess since it was last sure. */
 export interface Reckoning {
   readonly at: Place;
   /** Miles made and days passed since each was last put right. */
   readonly north: { readonly miles: number; readonly days: number; readonly start: number };
-  readonly east: { readonly miles: number; readonly days: number; readonly start: number };
+  readonly east: {
+    readonly miles: number;
+    readonly days: number;
+    readonly start: number;
+    /** Miles of doubt taken off by comparing counts. */
+    readonly settled?: number;
+  };
 }
 
 /** How far out the pilot's guesses run. Invented, and tuned for play. */
@@ -35,7 +41,7 @@ const doubtOf = ({ miles, days, start }: Reckoning['north']): number =>
 /** Likely error in miles north or south, and east or west. She is within twice these about nine times in ten. */
 export const doubt = (reckoning: Reckoning): { readonly north: number; readonly east: number } => ({
   north: doubtOf(reckoning.north),
-  east: doubtOf(reckoning.east),
+  east: doubtOf(reckoning.east) - (reckoning.east.settled ?? 0),
 });
 
 /** The pilot judges speed by eye, and judges it wrong the same way all voyage. */
@@ -78,4 +84,19 @@ export const takeSight = (
         at: [truth[0] + (error * spread(seed, day, SALT.sight)) / 60, reckoning.at[1]],
         north: { miles: 0, days: 0, start: error },
       };
+};
+
+/** How far towards the other counts the pilot moves, and how much doubt is then left. They share the same unfelt currents, so it is never much. */
+const HEED = 0.4;
+const LEFT = 0.8;
+/** Puts the pilot's guess beside the others aboard, each made apart. It brings the ship's place west or east nearer the truth, on the whole. */
+export const compareCounts = (reckoning: Reckoning, truth: Place, seed: number, day: number): Reckoning => {
+  const { east } = doubt(reckoning);
+  const [, out] = offset(reckoning.at, truth);
+  const others = out + east * spread(seed, day, SALT.compare);
+  return {
+    ...reckoning,
+    at: shift(reckoning.at, 0, others * HEED),
+    east: { ...reckoning.east, settled: (reckoning.east.settled ?? 0) + east * (1 - LEFT) },
+  };
 };

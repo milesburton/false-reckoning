@@ -40,15 +40,15 @@ Being shut up with an enemy slowly wears down trust in you, and having a friend 
 Judging a quarrel for one side leaves the two as enemies. Making them shake hands may end it. Two enemies on the same watch
 will bring the matter to you again. If somebody loyal is a friend of the ringleader, they may offer to talk them round.
 
-In 2000 automatic voyages for each, a captain who hired enemies on purpose got home 58% of the time, and one who paid no heed
-to ties 63%. Looking for friends did no better than paying no heed.
+In 2000 automatic voyages for each, a captain who hired enemies on purpose got home 61% of the time, and one who paid no heed
+to ties 64%. Looking for friends did no better than paying no heed.
 
 ## The false count
 
 You decide what to tell the crew about each day's distance: the truth, a quarter less, or half.
 
 A shorter count frightens them less. Doubling the lie makes it four times as likely that somebody notices, above all a pilot or a
-lookout. A quarter less is found out on about a quarter of voyages, and a half on about seven in ten.
+lookout. A quarter less is found out on more than a quarter of voyages, and a half on about seven in ten.
 
 You can then admit it, or deny it. A denial that fails costs more than twice as much trust as admitting it.
 
@@ -71,7 +71,7 @@ The game's mutinies are invented. Historians [do not agree](../history/#was-ther
 Something happens every few days, and the voyage waits for your answer. Birds are drawn only when there really is unknown land
 within about 200 miles, and following them steers towards it.
 
-These cards rest on the abridged journal of Columbus's first voyage:
+These cards rest on the journal of Columbus's first voyage:
 
 | Card | What the journal says |
 | --- | --- |
@@ -83,7 +83,14 @@ These cards rest on the abridged journal of Columbus's first voyage:
 | The wind never changes | The crew dreaded never finding "a fair wind to return to Spain" |
 | They want to turn back | The men "lost all patience" on 10 October |
 
-Those from new shores and the voyage home are in [the history behind it](../history/). The rest are made up.
+Ten more were added after reading the journal in full, and are in [the history behind it](../history/#the-cards) with those from
+new shores and the voyage home. The rest are made up.
+
+### Comparing counts
+
+When you have become very unsure how far west you are, the others may ask to compare counts. That takes a fifth off the doubt
+and moves the ship on your chart, usually nearer the truth. It is no more, because everybody aboard is carried by the same
+currents without feeling them. If you have been giving out a false count, everyone will see it.
 
 ## How automatic voyages end
 
@@ -91,18 +98,19 @@ From `node tools/voyages.ts 1000`:
 
 | Captain | Get home with news | Turned back | Overthrown | Lost |
 | --- | --- | --- | --- | --- |
-| Leaves with fewer stores | 65% | 11% | 18% | 5% |
-| Careful, tells them a quarter less | 63% | 23% | 11% | 3% |
-| Careful, tells them half | 53% | 29% | 15% | 4% |
-| Careful, tells the truth | 47% | 33% | 16% | 3% |
-| Never thinks before answering | 42% | 47% | 10% | 1% |
-| Steers straight for home | 39% | 14% | 37% | 10% |
-| Answers cards by chance | 26% | 35% | 38% | 1% |
-| Careless | 1% | 4% | 90% | 5% |
+| Leaves with fewer stores | 68% | 10% | 17% | 5% |
+| Careful, tells them a quarter less | 65% | 22% | 11% | 3% |
+| Careful, tells them half | 55% | 29% | 13% | 3% |
+| Careful, tells the truth | 51% | 30% | 17% | 3% |
+| Never thinks before answering | 37% | 42% | 20% | 1% |
+| Steers straight for home | 42% | 14% | 36% | 8% |
+| Answers cards by chance | 24% | 33% | 42% | 1% |
+| Careless | 1% | 3% | 90% | 6% |
 
 These are first voyages, with no charts. Fewer stores means more mutinies but more land found, because the careful captain
 turns back sooner. Gaps of three or four points are luck. Rows may not add up to 100 because of rounding.
 
-With charts from earlier voyages, a careful captain gets home [about 72% of the time](../atlas/#how-much-it-helps).
+With charts from earlier voyages, a careful captain gets home [about 73% of the time](../atlas/#how-much-it-helps).
 
-Leaving between May and August went best, and March and October worst. The four ships do about equally well, at 60 to 66%.
+Leaving between May and August went best, and March and October worst. The four ships do about equally well, at 64 to 67% over
+4000 voyages.

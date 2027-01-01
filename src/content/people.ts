@@ -40,20 +40,20 @@ export type Skill = 'sailor' | 'pilot' | 'carpenter' | 'cook' | 'surgeon' | 'loo
 export type Temper = 'steady' | 'bold' | 'fearful' | 'proud';
 export type Want = 'home' | 'glory' | 'money' | 'food';
 
-/** Fees are in ducats, paid once on signing. Invented: no source for crews' pay good enough to use was found. */
+/** Fees are in ducats, paid once on signing. Sailors, pilots and surgeons follow real pay; the rest are guesses. See docs, history. */
 export const SKILLS: Readonly<
   Record<Skill, { readonly name: string; readonly fee: number; readonly use: string }>
 > = {
-  sailor: { name: 'Sailor', fee: 3, use: 'Works the ship' },
+  sailor: { name: 'Sailor', fee: 11, use: 'Works the ship' },
   pilot: {
     name: 'Pilot',
-    fee: 10,
+    fee: 21,
     use: 'Reads the stars better and more often, but can tell when your count is false',
   },
-  carpenter: { name: 'Carpenter', fee: 8, use: 'Mends more with each load of timber' },
-  cook: { name: 'Cook', fee: 6, use: 'Better meals keep people on your side' },
-  surgeon: { name: 'Surgeon', fee: 9, use: 'Helps the sick recover' },
-  lookout: { name: 'Lookout', fee: 5, use: 'Sees signs of land, and people in the water' },
+  carpenter: { name: 'Carpenter', fee: 14, use: 'Mends more with each load of timber' },
+  cook: { name: 'Cook', fee: 12, use: 'Better meals keep people on your side' },
+  surgeon: { name: 'Surgeon', fee: 16, use: 'Helps the sick recover' },
+  lookout: { name: 'Lookout', fee: 13, use: 'Sees signs of land, and people in the water' },
 };
 export const TEMPERS: Readonly<
   Record<Temper, { readonly fear: number; readonly hurt: number; readonly about: string }>

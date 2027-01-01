@@ -37,4 +37,7 @@ export const SALT = {
   oldTie: 35,
   mingle: 36,
   pair: 37,
+  compare: 38,
+  reward: 39,
+  stick: 40,
 } as const;
