@@ -12,6 +12,7 @@ import { willNotSteer } from './mutiny.ts';
 import { roomLeft } from './ship.ts';
 import { along, angleBetween, courseTo, milesBetween, shift } from './sphere.ts';
 import { amountOf, goodUntil, isFood, isWater, servings, wholeUnits } from './stores.ts';
+import { foesOf, friendsOf } from './ties.ts';
 import type { Command, Tale } from './types.ts';
 import { drive, monthOf } from './winds.ts';
 
@@ -78,7 +79,9 @@ const hiring = (k: Known, habits: Habits): Order => {
   const worth = (s: (typeof wanted)[number]) =>
     (s.skill === 'sailor' ? 0 : 200) +
     s.trust -
-    (s.temper === 'fearful' ? 25 : s.temper === 'proud' ? 10 : 0);
+    (s.temper === 'fearful' ? 25 : s.temper === 'proud' ? 10 : 0) +
+    friendsOf(k, s.id).length * 8 -
+    foesOf(k, s.id).length * 25;
   const best = [...wanted].sort((a, b) => worth(b) - worth(a))[0];
   return (
     best && {
@@ -95,7 +98,9 @@ const REPLIES: Readonly<Record<CardId, (k: Known) => number>> = {
   birds: () => 0,
   cloud: () => 1,
   theft: () => 1,
-  quarrel: () => 2,
+  quarrel: (k) => (averageTrust(k) > 60 ? 3 : 2),
+  'bad-blood': () => 0,
+  peacemaker: () => 0,
   sick: () => 0,
   swim: () => 0,
   leak: () => 0,

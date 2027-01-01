@@ -12,6 +12,7 @@ import { worriesOf } from '../sim/mood.ts';
 import { BERTHS, FEWEST, HANDS, milesFor, roomLeft } from '../sim/ship.ts';
 import { angleBetween, milesBetween, pointOf, turn } from '../sim/sphere.ts';
 import { amountOf, isFood, isWater, servings, wholeUnits } from '../sim/stores.ts';
+import { tiedTo } from '../sim/ties.ts';
 import type { Canvas, Command, Ration, Sailor, Tale } from '../sim/types.ts';
 import { dateOf, type Wind } from '../sim/winds.ts';
 import { button, escaped, type Mood, meter } from './html.ts';
@@ -151,6 +152,29 @@ export const moodText = ({ trust, fear }: Pick<Sailor, 'trust' | 'fear'>): reado
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const character = (s: Sailor): string => `${TEMPERS[s.temper].about}; ${WANTS[s.want]}`;
 
+const listed = (names: readonly string[]): string =>
+  names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+/** Friends and enemies aboard, or on the quay where there is one. */
+const tiesText = (view: Known, { id }: Sailor): string => {
+  const named = (kind: 'friends' | 'grudge') =>
+    listed(
+      tiedTo(view, id, kind).flatMap((other) => {
+        const mate = view.crew.find((s) => s.id === other);
+        const ashore = view.quay.find((s) => s.id === other);
+        const hired = view.crew.some((s) => s.id === id);
+        return mate
+          ? [hired ? mate.name : `${mate.name} (aboard)`]
+          : ashore
+            ? [hired ? `${ashore.name} (on the quay)` : ashore.name]
+            : [];
+      }),
+    );
+  const [friends, foes] = [named('friends'), named('grudge')];
+  return [friends ? `Friend of ${friends}` : '', foes ? `At odds with ${foes}` : '']
+    .filter(Boolean)
+    .join('. ');
+};
+
 const people = (view: Known, can: Can): string => {
   const inTown = view.ashore && view.ashore !== 'new';
   const list = [...view.crew]
@@ -162,7 +186,11 @@ const people = (view: Known, can: Can): string => {
         : worriesOf(view, s)
             .slice(0, 2)
             .map((w) => w.why);
-      const state = [healthOf(s), minds.length > 0 ? `on their mind: ${minds.join(', ')}` : '']
+      const state = [
+        tiesText(view, s),
+        healthOf(s),
+        minds.length > 0 ? `on their mind: ${minds.join(', ')}` : '',
+      ]
         .filter(Boolean)
         .join('. ');
       const leave = inTown
@@ -202,8 +230,9 @@ const quay = (view: Known, can: Can): string =>
     : `<h3>On the quay</h3><p><small>She sails best with ${HANDS} or more, and has room for ${BERTHS}. Everyone aboard must be fed.</small></p><ul class="crew">${view.quay
         .map((s) => {
           const { name, fee, use } = SKILLS[s.skill];
+          const ties = tiesText(view, s);
           const hire: Command = { type: 'hire', id: s.id };
-          return `<li><b>${escaped(s.name)}</b> <small>${name.toLowerCase()}, ${fee} ducats</small>${button('Hire', hire, { disabled: !can(hire), name: `Hire ${s.name}` })}<small class="more">${s.skill === 'sailor' ? '' : `${use}. `}${escaped(capital(character(s)))}</small></li>`;
+          return `<li><b>${escaped(s.name)}</b> <small>${name.toLowerCase()}, ${fee} ducats</small>${button('Hire', hire, { disabled: !can(hire), name: `Hire ${s.name}` })}<small class="more">${s.skill === 'sailor' ? '' : `${use}. `}${escaped(capital(character(s)))}${ties ? `<br>${escaped(ties)}` : ''}</small></li>`;
         })
         .join('')}</ul>`;
 

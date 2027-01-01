@@ -12,6 +12,7 @@ import { BERTHS, FEWEST, roomLeft } from './ship.ts';
 import { seenAshore, shoreAt } from './shores.ts';
 import { pointOf, turn } from './sphere.ts';
 import { addStores, amountOf, removeStores } from './stores.ts';
+import { friendsOf } from './ties.ts';
 import type { Command, Part, Voyage } from './types.ts';
 
 export type Outcome = { readonly voyage: Voyage } | { readonly problem: string };
@@ -126,9 +127,11 @@ export const attempt = (voyage: Voyage, command: Command): Outcome => {
       const sailor = voyage.crew.find((s) => s.id === command.id);
       if (!voyage.ashore || voyage.ashore === 'new') return no('Nobody can be left here against their will');
       if (!sailor) return no('They are not aboard');
+      const friends = friendsOf(voyage, sailor.id);
+      const missed = stir(voyage, -6, 0, (s) => friends.includes(s));
       return {
         voyage: withLog(
-          { ...voyage, crew: voyage.crew.filter((s) => s !== sailor) },
+          { ...missed, crew: missed.crew.filter((s) => s.id !== sailor.id) },
           `Paid off ${sailor.name}`,
           why,
         ),

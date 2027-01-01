@@ -36,7 +36,7 @@ position right, because the chart may be wrong.
 The automatic captain guesses a latitude to sail west along. With charts, it uses the one where the best wind was met, or looks
 a little further south if that was the edge of what is known.
 
-Over 400 runs of six voyages, voyages four to six got home 68% of the time with the atlas, and 61% when the same voyages were
+Over 400 runs of six voyages, voyages four to six got home 72% of the time with the atlas, and 66% when the same voyages were
 sailed without it.
 
 ## How the real position stays hidden

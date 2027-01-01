@@ -34,4 +34,7 @@ export const SALT = {
   dark: 32,
   tempest: 33,
   arrest: 34,
+  oldTie: 35,
+  mingle: 36,
+  pair: 37,
 } as const;

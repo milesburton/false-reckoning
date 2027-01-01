@@ -3,7 +3,8 @@ title: Playing
 description: How to sail, and what to watch.
 ---
 
-1. **Hire people.** Each has a trade, a temper and something they want. Fearful people cost no less.
+1. **Hire people.** Each has a trade, a temper and something they want. Fearful people cost no less. Some are already friends or enemies,
+   and [it matters](../../reference/people/#friends-and-grudges).
 2. **Buy stores.** The pilot's advice is a fair start. Water is the heaviest thing aboard, and turns foul after ten weeks.
 3. **Set a course.** Click the globe, use the arrow keys, or press the buttons beside the compass. The red part of the
    compass is too close to the wind to sail.

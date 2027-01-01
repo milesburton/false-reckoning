@@ -17,3 +17,4 @@ Added since:
 
 - **A real 3D Earth** seen from above, at the end of a voyage. Done.
 - **The view from the ship**, on a 3D sea with measured coasts. Done.
+- **Friendships and grudges** between the people aboard. Done.

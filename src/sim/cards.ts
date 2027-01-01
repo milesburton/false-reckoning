@@ -1,11 +1,10 @@
 import { GOODS } from '../content/goods.ts';
-import type { Skill } from '../content/people.ts';
 import { SHIPS } from '../content/ships.ts';
 import { hasSkill } from './crew.ts';
 import type { Known } from './known.ts';
 import { landAhead } from './land.ts';
 import { withLog } from './log.ts';
-import { averageTrust, isAgainst, stir } from './mood.ts';
+import { averageTrust, followers, isAgainst, ringleader, stir, touch } from './mood.ts';
 import { turnedBack } from './mutiny.ts';
 import { clamp, hash, pick } from './random.ts';
 import { doubt, SIGHT, takeSight } from './reckoning.ts';
@@ -14,6 +13,7 @@ import { roomLeft } from './ship.ts';
 import { seenAshore } from './shores.ts';
 import { pointOf } from './sphere.ts';
 import { addStores, amountOf, removeStores } from './stores.ts';
+import { feuds, friendsOf, tied, untied } from './ties.ts';
 import type { Card, Pledge, Sailor, Voyage } from './types.ts';
 
 export type CardId =
@@ -22,6 +22,8 @@ export type CardId =
   | 'cloud'
   | 'theft'
   | 'quarrel'
+  | 'bad-blood'
+  | 'peacemaker'
   | 'sick'
   | 'swim'
   | 'leak'
@@ -61,10 +63,11 @@ interface Answer {
 }
 interface Kind {
   readonly title: string;
-  readonly text: (people: People, view: Pick<Known, 'told' | 'logged' | 'crew'>) => string;
+  readonly text: (people: People, view: Pick<Known, 'told' | 'logged' | 'crew' | 'ties' | 'card'>) => string;
   /** How likely it is today beside the others. Nothing means it is never drawn by chance. */
   readonly odds?: (v: Voyage) => number;
-  readonly cast?: 'one' | 'two' | Skill;
+  /** Who it is about, when that is not anybody at all. */
+  readonly about?: (v: Voyage, roll: number) => readonly [number, number] | undefined;
   readonly answers: readonly Answer[];
 }
 
@@ -102,9 +105,16 @@ const FINE = 15;
 const BRIBE = 5;
 const bribe = (v: Pick<Voyage, 'crew'>): number => BRIBE * v.crew.length;
 
+/** Somebody still loyal who is a friend of whoever is angriest. */
+const goBetween = (v: Voyage): readonly [number, number] | undefined => {
+  const leader = ringleader(v);
+  const friend = friendsOf(v, leader?.id).find((s) => !isAgainst(s));
+  return leader && friend ? [friend.id, leader.id] : undefined;
+};
+
 /** Blows if it comes to it. Those who trust you stand with you; the rest against. */
 const fight = (v: Voyage, roll: number, card: Card): Voyage => {
-  const against = v.crew.filter(isAgainst).length;
+  const against = followers(v, card.who);
   const withYou = v.crew.length - against;
   const won = roll < clamp(0.5 + (withYou + 1.5 - against) * 0.12, 0.05, 0.95);
   if (!won) {
@@ -170,14 +180,13 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     title: 'Land ho!',
     text: ({ who }) => `${who} swears there is land, low and grey, to the south-west. You are not so sure.`,
     odds: (v) => (outbound(v) && daysOut(v) > 12 ? 1.6 : 0),
-    cast: 'one',
     answers: [
       {
         label: 'Steer for it',
         gist: 'Everyone cheers, for now',
         does: (v, _, card) =>
           withLog(
-            { ...stir(stir(v, 2, 7), 6, 0, is(card.who)), course: 225 },
+            { ...touch(stir(v, 2, 7), card.who, 6, 0), course: 225 },
             'By morning the land was a bank of cloud',
           ),
       },
@@ -186,7 +195,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
         gist: `Spares them false hope, but shames the one who called`,
         does: (v, _, card) =>
           withLog(
-            stir(stir(v, 1, 3), -14, 0, is(card.who)),
+            touch(stir(v, 1, 3), card.who, -14, 0),
             `It was a cloud. ${nameOf(v, card.who)} will not forget being doubted`,
           ),
       },
@@ -196,14 +205,13 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     title: 'A thief',
     text: ({ who }) => `${who} has been caught in the hold at night with a pocket full of biscuit.`,
     odds: (v) => (daysOut(v) > 5 ? 1 : 0) + (v.ration === 'full' ? 0 : 2),
-    cast: 'one',
     answers: [
       {
         label: 'Punish them before everyone',
         gist: 'Order is kept, by fear',
         does: (v, _, card) =>
           withLog(
-            stir(stir(hurt(v, card.who, 15), 1, 4), -28, 8, is(card.who)),
+            touch(stir(hurt(v, card.who, 15), 1, 4), card.who, -28, 8),
             `${nameOf(v, card.who)} was punished`,
           ),
       },
@@ -211,13 +219,13 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
         label: 'Stop their wine',
         gist: 'Mild. Some will think you soft',
         does: (v, _, card) =>
-          withLog(stir(stir(v, -2, 0), -6, 0, is(card.who)), `${nameOf(v, card.who)} goes without wine`),
+          withLog(touch(stir(v, -2, 0), card.who, -6, 0), `${nameOf(v, card.who)} goes without wine`),
       },
       {
         label: 'Forgive them',
         gist: 'One loyal friend. The rest may not like it',
         does: (v, _, card) =>
-          withLog(stir(stir(v, -6, 0, but(card.who)), 25, 0, is(card.who)), `Forgave ${nameOf(v, card.who)}`),
+          withLog(touch(stir(v, -6, 0, but(card.who)), card.who, 25, 0), `Forgave ${nameOf(v, card.who)}`),
       },
     ],
   },
@@ -225,24 +233,24 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     title: 'Knives drawn',
     text: ({ who, other }) =>
       `${who} and ${other} have come to blows, and each blames the other. Both want you to judge.`,
-    odds: (v) => (daysOut(v) > 4 ? 1.3 : 0),
-    cast: 'two',
+    odds: (v) => (daysOut(v) > 4 ? 1.3 + 0.6 * feuds(v).length : 0),
+    about: (v, roll) => (roll < 0.7 && feuds(v).length > 0 ? pick(feuds(v), roll / 0.7) : undefined),
     answers: [
       {
         label: 'Take the first one’s side',
-        gist: 'Wins one, loses the other',
+        gist: 'Wins one, loses the other, and they stay enemies',
         does: (v, _, card) =>
           withLog(
-            stir(stir(v, 14, 0, is(card.who)), -22, 0, is(card.other)),
+            tied(touch(touch(v, card.who, 14, 0), card.other, -22, 0), card.who, card.other, 'grudge'),
             `Judged for ${nameOf(v, card.who)}`,
           ),
       },
       {
         label: 'Take the second one’s side',
-        gist: 'Wins one, loses the other',
+        gist: 'Wins one, loses the other, and they stay enemies',
         does: (v, _, card) =>
           withLog(
-            stir(stir(v, 14, 0, is(card.other)), -22, 0, is(card.who)),
+            tied(touch(touch(v, card.other, 14, 0), card.who, -22, 0), card.who, card.other, 'grudge'),
             `Judged for ${nameOf(v, card.other)}`,
           ),
       },
@@ -255,20 +263,92 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
             'Punished both of them alike',
           ),
       },
+      {
+        label: 'Make them shake hands',
+        gist: 'Works if they respect you. If not, they stay enemies',
+        does: (v, roll, card) =>
+          heard(v, roll, -0.05)
+            ? withLog(stir(untied(v, card.who, card.other), 3, 0), 'They shook hands, and seemed to mean it')
+            : withLog(
+                tied(stir(v, -4, 0), card.who, card.other, 'grudge'),
+                'They shook hands, and it meant nothing',
+              ),
+      },
+    ],
+  },
+  'bad-blood': {
+    title: 'The same watch',
+    text: ({ who, other }) =>
+      `${who} and ${other} hate each other, and the watch list has put them together every night this week.`,
+    odds: (v) => (daysOut(v) > 2 && feuds(v).length > 0 ? 1.8 : 0),
+    about: (v, roll) => (feuds(v).length > 0 ? pick(feuds(v), roll) : undefined),
+    answers: [
+      {
+        label: 'Keep them apart',
+        gist: 'The others must cover for them',
+        does: (v, _, card) =>
+          withLog(
+            stir(v, -2, 0, (s) => s.id !== card.who && s.id !== card.other),
+            `Kept ${nameOf(v, card.who)} and ${nameOf(v, card.other)} on different watches`,
+          ),
+      },
+      {
+        label: 'Leave them together',
+        gist: 'They may come to respect each other, or come to blows',
+        does: (v, roll, card) =>
+          roll < 0.45
+            ? withLog(
+                tied(v, card.who, card.other, 'friends'),
+                `${nameOf(v, card.who)} and ${nameOf(v, card.other)} came off watch laughing. They are friends now`,
+              )
+            : withLog(
+                stir(hurt(v, card.other, 25), -7, 3, (s) => s.id === card.who || s.id === card.other),
+                `They fought in the dark, and ${nameOf(v, card.other)} came off worse`,
+              ),
+      },
+    ],
+  },
+  peacemaker: {
+    title: 'A word from a friend',
+    text: ({ who, other }) =>
+      `${other} is stirring up the rest. ${who}, who is a friend to you both, offers to talk them out of it.`,
+    about: (v) => goBetween(v),
+    answers: [
+      {
+        label: 'Let them try',
+        gist: 'The more they trust you, the better it goes. They may be won over instead',
+        does: (v, roll, card) =>
+          roll < (v.crew.find(is(card.who))?.trust ?? 0) / 100 + 0.1
+            ? withLog(
+                stir(touch(v, card.other, 16, -24), 2, -5),
+                `${nameOf(v, card.who)} talked ${nameOf(v, card.other)} round`,
+              )
+            : withLog(
+                stir(v, -14, 14, is(card.who)),
+                `${nameOf(v, card.other)} won ${nameOf(v, card.who)} over instead`,
+              ),
+      },
+      {
+        label: 'Speak to the troublemaker yourself',
+        gist: 'Works if you are trusted',
+        does: (v, roll, card) =>
+          heard(v, roll)
+            ? withLog(touch(v, card.other, 12, -14), `${nameOf(v, card.other)} heard you out`)
+            : withLog(touch(v, card.other, -10, 4), `${nameOf(v, card.other)} would not listen`),
+      },
     ],
   },
   sick: {
     title: 'A bad night',
     text: ({ who }) => `${who} is shaking with fever and asks for wine and a dry place to lie: your cabin.`,
     odds: (v) => (daysOut(v) > 3 ? 0.8 : 0),
-    cast: 'one',
     answers: [
       {
         label: 'Give up your cabin',
         gist: 'Everyone will hear of it',
         does: (v, _, card) =>
           withLog(
-            stir(stir(v, 4, 0), 18, -6, is(card.who)),
+            touch(stir(v, 4, 0), card.who, 18, -6),
             `${nameOf(v, card.who)} slept in your cabin and is mending`,
           ),
       },
@@ -277,14 +357,14 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
         gist: 'The same for all. They may get worse',
         does: (v, _, card) =>
           withLog(
-            stir(
+            touch(
               {
                 ...v,
                 crew: v.crew.map((s) => (s.id === card.who ? { ...s, fever: Math.max(s.fever, 6) } : s)),
               },
+              card.who,
               -16,
               6,
-              is(card.who),
             ),
             `${nameOf(v, card.who)} is worse`,
           ),
@@ -370,7 +450,6 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     title: 'A different count',
     text: ({ who }, view) =>
       `${who} has kept a private count, and says you have sailed ${round(view.logged)} miles, not the ${round(view.told)} you gave out. Everyone is listening.`,
-    cast: 'one',
     answers: [
       {
         label: 'Admit it',
@@ -382,7 +461,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
         gist: 'Works if they trust you. If not, it is far worse',
         does: (v, roll, card) =>
           heard(v, roll, -0.05)
-            ? withLog(stir(v, -18, 0, is(card.who)), `They believed you, not ${nameOf(v, card.who)}`)
+            ? withLog(touch(v, card.who, -18, 0), `They believed you, not ${nameOf(v, card.who)}`)
             : withLog(
                 truthOut(stir(v, -27, 14)),
                 'They worked it out for themselves. Now they doubt everything you say',
@@ -395,7 +474,6 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     text: ({ who }) =>
       `${who} says what others are thinking: this wind blows only west, so how will anyone ever sail home?`,
     odds: (v) => (outbound(v) && daysOut(v) > 7 ? 2 : 0),
-    cast: 'one',
     answers: [
       {
         label: 'Say the wind is different further north',
@@ -418,7 +496,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
       {
         label: 'Tell them to get back to work',
         gist: 'Quick, and remembered',
-        does: (v, _, card) => withLog(stir(stir(v, -4, 5), -12, 0, is(card.who)), 'Sent them back to work'),
+        does: (v, _, card) => withLog(touch(stir(v, -4, 5), card.who, -12, 0), 'Sent them back to work'),
       },
     ],
   },
@@ -445,7 +523,6 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     text: ({ who }) =>
       `${who} has gone over the side in a rising sea. The ship is already leaving them behind.`,
     odds: (v) => (daysOut(v) > 2 && v.crew.length > 6 ? 0.25 : 0),
-    cast: 'one',
     answers: [
       {
         label: 'Turn the ship',
@@ -453,10 +530,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
         does: (v, roll, card) => {
           const back = { ...v, sails: clamp(v.sails - 9, 5, 100) };
           return roll < (hasSkill(v, 'lookout') ? 0.85 : 0.6)
-            ? withLog(
-                stir(stir(back, 10, -3), 25, 0, is(card.who)),
-                `Pulled ${nameOf(v, card.who)} out alive`,
-              )
+            ? withLog(touch(stir(back, 10, -3), card.who, 25, 0), `Pulled ${nameOf(v, card.who)} out alive`)
             : withLog(
                 {
                   ...stir(without(back, card.who), 4, 6),
@@ -515,7 +589,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
         gist: 'You need every hand',
         does: (v, roll, card) =>
           withLog(
-            stir(v, heard(v, roll) ? 8 : -20, heard(v, roll) ? -10 : 10, is(card.who)),
+            touch(v, card.who, heard(v, roll) ? 8 : -20, heard(v, roll) ? -10 : 10),
             heard(v, roll)
               ? `${nameOf(v, card.who)} will come, for your sake`
               : `${nameOf(v, card.who)} will come, and hates you for it`,
@@ -528,7 +602,6 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     text: ({ who }) =>
       `${who} has looked at the compass and the North Star together. They no longer agree. If the needle cannot be trusted out here, what can?`,
     odds: (v) => (outbound(v) && v.reckoning.at[1] < -28 ? 1.6 : 0),
-    cast: 'one',
     answers: [
       {
         label: 'Say it is the star that moves',
@@ -653,7 +726,6 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     title: 'Something to show the Queen',
     text: ({ who }) =>
       `${who} says nobody at home will believe you, and that you should take some of the people here back with you, willing or not.`,
-    cast: 'one',
     answers: [
       {
         label: 'No. That is stealing people',
@@ -674,7 +746,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
         gist: 'So that nobody tries it in the night. It shows you do not trust them',
         does: (v, _, card) =>
           withLog(
-            stir(stir(v, -2, 0), -10, 0, is(card.who)),
+            touch(stir(v, -2, 0), card.who, -10, 0),
             'Refused to take anyone from their home, and put a guard on the boats',
           ),
       },
@@ -684,14 +756,13 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     title: 'A sailor in the surf',
     text: ({ who }) =>
       `${who} was swimming ashore with gifts when a wave threw them on to the beach. Strangers have picked them up, half drowned, and are carrying them towards a great fire.`,
-    cast: 'one',
     answers: [
       {
         label: 'Wait and watch',
         gist: 'They may be helping. Your people fear the worst',
         does: (v, _, card) =>
           withLog(
-            stir(stir(v, 5, -9), 10, 0, is(card.who)),
+            touch(stir(v, 5, -9), card.who, 10, 0),
             `They warmed ${nameOf(v, card.who)} by the fire, then walked them back to the sea and embraced them`,
           ),
       },
@@ -869,7 +940,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
         does: (v, roll, card) =>
           heard(v, roll)
             ? withLog(
-                stir(stir(v, -7, -14), -40, 0, is(card.who)),
+                touch(stir(v, -7, -14), card.who, -40, 0),
                 `${nameOf(v, card.who)} is in irons, and the rest have gone quiet`,
               )
             : withLog(stir(v, -16, 6), `Nobody would lay a hand on ${nameOf(v, card.who)}`),
@@ -905,7 +976,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
   attempt: {
     title: 'Mutiny',
     text: ({ who }, view) => {
-      const against = view.crew.filter(isAgainst).length;
+      const against = followers(view, view.card?.who);
       return `${who} has a knife, and ${against} of ${view.crew.length} stand against you. This is not a request.`;
     },
     answers: [
@@ -925,13 +996,13 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
         label: 'Offer everything you own',
         gist: 'All your money, and your share',
         can: (v) => v.money >= 20,
-        does: (v, roll) =>
+        does: (v, roll, card) =>
           roll < 0.35 + v.money / 250
             ? withLog(
                 { ...stir(v, 16, -20), money: 0, unrest: 'muttering', unrestSince: v.day },
                 'Bought your own ship back',
               )
-            : fight({ ...v, money: 0 }, roll, { id: 'attempt' }),
+            : fight({ ...v, money: 0 }, roll, card),
       },
     ],
   },
@@ -960,6 +1031,8 @@ const special = (v: Voyage): CardId | undefined => {
   const sharp = v.crew.some((s) => s.skill === 'pilot' || s.skill === 'lookout');
   if (outbound(v) && v.logged > 500 && gap > 0.05 && roll(SALT.other) < gap ** 2 * (sharp ? 0.24 : 0.04))
     return 'count';
+  if (v.unrest === 'muttering' && goBetween(v) && !v.seen.includes('peacemaker') && roll(SALT.pair) < 0.4)
+    return 'peacemaker';
   const near = outbound(v) && landAhead(v.truth) !== undefined;
   return near &&
     roll(SALT.birds) < (hasSkill(v, 'lookout') ? 0.45 : 0.25) &&
@@ -999,8 +1072,9 @@ export const deal = (v: Voyage): Voyage => {
     }) ?? pack[0])?.[0];
   if (!id) return v;
   const best = id === 'count' ? v.crew.filter((s) => s.skill === 'pilot' || s.skill === 'lookout') : [];
-  const who = pick(best.length > 0 ? best : v.crew, roll(SALT.who)).id;
-  const other = pick(v.crew.filter(but(who)), roll(SALT.who, 1)).id;
+  const pair = CARDS[id].about?.(v, roll(SALT.pair));
+  const who = pair?.[0] ?? pick(best.length > 0 ? best : v.crew, roll(SALT.who)).id;
+  const other = pair?.[1] ?? pick(v.crew.filter(but(who)), roll(SALT.who, 1)).id;
   return { ...v, card: { id, who, other }, lastCard: v.day, seen: [...v.seen, id] };
 };
 

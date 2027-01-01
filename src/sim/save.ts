@@ -28,6 +28,9 @@ const isSailor = (s: unknown): boolean =>
   Object.hasOwn(TEMPERS, String(s.temper)) &&
   Object.hasOwn(WANTS, String(s.want));
 
+const isTie = (t: unknown): boolean =>
+  isRecord(t) && isPlace(t.between) && (t.kind === 'friends' || t.kind === 'grudge');
+
 const isRecordOfPast = (value: unknown): value is Loose =>
   isRecord(value) &&
   numbers(value, 'voyages', 'returned') &&
@@ -81,6 +84,7 @@ const isVoyage = (value: unknown): value is Voyage =>
   value.stores.every((b) => numbers(b, 'amount', 'day') && Object.hasOwn(GOODS, String(b.good))) &&
   Array.isArray(value.crew) &&
   value.crew.every(isSailor) &&
+  (value.ties === undefined || (Array.isArray(value.ties) && value.ties.every(isTie))) &&
   (value.card === undefined || (isRecord(value.card) && Object.hasOwn(CARDS, String(value.card.id)))) &&
   Object.hasOwn(TALES, String(value.tale)) &&
   ['quiet', 'muttering', 'demand'].includes(String(value.unrest)) &&
@@ -110,7 +114,10 @@ const opened = <T>(text: string, version: number, key: string, is: (value: unkno
   }
 };
 /** What was saved, or nothing if the text is damaged or from another version of the game. */
-export const deserialise = (text: string): Voyage | undefined =>
-  opened(text, SAVE_VERSION, 'voyage', isVoyage);
+export const deserialise = (text: string): Voyage | undefined => {
+  const voyage = opened(text, SAVE_VERSION, 'voyage', isVoyage);
+  // Voyages saved before people had friends and enemies hold no ties.
+  return voyage && { ...voyage, ties: voyage.ties ?? [] };
+};
 export const deserialiseAtlas = (text: string): Atlas | undefined =>
   opened(text, ATLAS_VERSION, 'atlas', isAtlas);

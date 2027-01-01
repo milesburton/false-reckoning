@@ -16,7 +16,8 @@ import { SALT } from './salts.ts';
 import { milesFor, roomLeft, wear } from './ship.ts';
 import { along, milesBetween, offset, shift } from './sphere.ts';
 import { addStores, goodUntil, isFood, isWater, isWine, serve, spoil } from './stores.ts';
-import type { Cause, Command, Sight, Voyage } from './types.ts';
+import { friendsOf, mingle, oldTies } from './ties.ts';
+import type { Cause, Command, Sailor, Sight, Voyage } from './types.ts';
 import { currentAt, monthOf, type Wind, windAt } from './winds.ts';
 
 /** She may leave at any time from March to October. */
@@ -49,6 +50,7 @@ export const createVoyage = (seed: number, auto = false, charts: Charts = NO_CHA
     stores: [],
     crew: [],
     signed: [],
+    ties: oldTies(seed),
     logged: 0,
     told: 0,
     tale: 'true',
@@ -73,11 +75,15 @@ const DEATHS: Readonly<Record<Cause, string>> = {
   thirst: 'died of thirst',
   overboard: 'was lost overboard',
 };
-const buried = (voyage: Voyage, name: string, cause: Cause): Voyage =>
-  withLog(
-    { ...stir(voyage, -3, 6), deaths: { ...voyage.deaths, [cause]: (voyage.deaths[cause] ?? 0) + 1 } },
-    `${name} ${DEATHS[cause]}`,
+const buried = (voyage: Voyage, { id, name }: Sailor, cause: Cause): Voyage => {
+  const friends = friendsOf(voyage, id);
+  const mourned = stir(stir(voyage, -3, 6), -10, 10, (s) => friends.some((f) => f.id === s.id));
+  const text = `${name} ${DEATHS[cause]}`;
+  return withLog(
+    { ...mourned, deaths: { ...voyage.deaths, [cause]: (voyage.deaths[cause] ?? 0) + 1 } },
+    friends.length > 0 ? `${text}. ${friends.map((f) => f.name).join(' and ')} took it hard` : text,
   );
+};
 
 const HARBOUR = 28;
 const sightFrom = (at: Place): Sight | undefined => {
@@ -187,7 +193,7 @@ const storm = (voyage: Voyage): Voyage => {
   const risk = { easy: 0.05, plain: 0.14, press: 0.28 }[voyage.canvas];
   const victim = roll(1) < risk ? voyage.crew[Math.floor(roll(2) * voyage.crew.length)] : undefined;
   return victim
-    ? buried({ ...told, crew: voyage.crew.filter((s) => s !== victim) }, victim.name, 'overboard')
+    ? buried({ ...told, crew: voyage.crew.filter((s) => s !== victim) }, victim, 'overboard')
     : told;
 };
 
@@ -246,7 +252,7 @@ const live = (voyage: Voyage): Voyage => {
     money: ashore && voyage.ashore !== 'new' ? Math.max(0, voyage.money - 1) : voyage.money,
     crew: fates.filter((f) => !f.died).map((f) => f.sailor),
   };
-  return fates.reduce((v, fate) => (fate.died ? buried(v, fate.sailor.name, fate.died) : v), lived);
+  return fates.reduce((v, fate) => (fate.died ? buried(v, fate.sailor, fate.died) : v), lived);
 };
 
 const over = (voyage: Voyage): Voyage => {
@@ -263,7 +269,7 @@ export const advanceDay = (voyage: Voyage): Voyage => {
   if (voyage.ended || voyage.card) return voyage;
   const dusk = over(live(voyage.ashore ? gather(explore(voyage)) : rain(sailOn(voyage))));
   const next = { ...dusk, day: voyage.day + 1 };
-  return next.ended ? next : deal(brew(feel(next)));
+  return next.ended ? next : deal(brew(feel(mingle(next))));
 };
 
 const MOST_ORDERS = 200;

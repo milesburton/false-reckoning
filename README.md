@@ -8,8 +8,8 @@ you think you are.
 ![The view from the ship, with the old chart in the corner](docs/public/preview.png)
 
 **Status:** all seven stages are built, but it has not been tried on a real phone. Play a whole voyage by hand, or watch an
-automatic captain, on an old chart wrapped round a globe or from beside the ship on a 3D sea. The crew have tempers and wants
-of their own, and may turn on you. A chart brought home helps the next voyage, mistakes and all. The winds are real monthly
+automatic captain, on an old chart wrapped round a globe or from beside the ship on a 3D sea. The crew have tempers, wants,
+friends and enemies of their own, and may turn on you. A chart brought home helps the next voyage, mistakes and all. The winds are real monthly
 averages. Odds and prices are invented; the docs say which facts have sources. See the
 [roadmap](docs/src/content/docs/reference/roadmap.md).
 

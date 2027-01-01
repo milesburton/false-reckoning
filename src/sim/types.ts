@@ -35,6 +35,12 @@ export interface Sailor {
   readonly fever: number;
 }
 
+/** What two people are to each other. Kept by id, so it may name somebody who is not aboard. */
+export interface Tie {
+  readonly between: readonly [number, number];
+  readonly kind: 'friends' | 'grudge';
+}
+
 export type Cause = 'scurvy' | 'fever' | 'hunger' | 'thirst' | 'overboard';
 /** Home is a win: land was found and the news brought back. */
 export type Ending = 'home' | 'empty-handed' | 'sunk' | 'lost' | 'overthrown' | 'given-up';
@@ -117,6 +123,7 @@ export interface Voyage {
   readonly sails: number;
   readonly stores: readonly Batch[];
   readonly crew: readonly Sailor[];
+  readonly ties: readonly Tie[];
   /** Everybody ever signed on, so nobody is offered twice. */
   readonly signed: readonly number[];
   /** Miles since known land: as the pilot reckons them, and as the crew were told. */
