@@ -16,4 +16,4 @@ Each stage is a GitHub issue with its tasks as a checklist. Stages 1 to 6 are do
 Added since:
 
 - **A real 3D Earth** seen from above, at the end of a voyage. Done.
-- **Sailing at sea level** in the same world. Next.
+- **The view from the ship**, on a 3D sea with measured coasts. Done.

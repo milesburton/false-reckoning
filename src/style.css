@@ -399,3 +399,66 @@ td.row {
     left: 50%;
   }
 }
+
+#sea,
+#ribbon {
+  inset: auto;
+}
+#sea {
+  cursor: grab;
+  background: #6f8795;
+}
+#ribbon {
+  height: 34px;
+  pointer-events: none;
+}
+#sea[hidden],
+#ribbon[hidden] {
+  display: none;
+}
+/* Beside the view from the ship, the chart is a small one in the corner. */
+.aboard #chart {
+  inset: auto 12px auto auto;
+  top: calc(3.4rem + 92px);
+  width: 210px;
+  height: 210px;
+  border: 2px solid var(--edge);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.aboard #look {
+  flex-direction: row-reverse;
+  margin-top: 34px;
+}
+@media (max-width: 759px) {
+  .aboard #look {
+    margin: 0;
+  }
+  .aboard #chart {
+    top: auto;
+    right: 8px;
+    bottom: calc(48dvh + 54px);
+    width: 100px;
+    height: 100px;
+  }
+}
+@media (min-width: 760px) {
+  .aboard #credit {
+    right: auto;
+    bottom: 4px;
+    left: calc(24rem + 8px);
+  }
+  /* Nothing may stand in front of the ship. */
+  .aboard #log {
+    width: 17rem;
+    max-height: 7.6rem;
+  }
+  .aboard #card {
+    top: auto;
+    bottom: 28px;
+    left: calc(24rem + 16px);
+    width: 23rem;
+    max-height: 60vh;
+    transform: none;
+  }
+}

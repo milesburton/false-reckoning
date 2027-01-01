@@ -1,6 +1,7 @@
 import { type Frame, frameOf } from './globe.ts';
 import { grid, type Patch, patchesFor, SQUARES } from './mesh.ts';
 import { EASIEST } from './pace.ts';
+import { type Program, programOf } from './program.ts';
 import { CLOUD_MAKER, CLOUDS, GROUND, SCREEN, SKY, SURFACE } from './shaders.ts';
 
 export interface Earth {
@@ -25,38 +26,6 @@ export interface EarthFiles {
 export const HEIGHTS_WIDE = 4096;
 const HEIGHTS_HIGH = HEIGHTS_WIDE / 2;
 const CLOUDS_WIDE = 2048;
-
-const compiled = (gl: WebGL2RenderingContext, kind: number, source: string): WebGLShader => {
-  const shader = gl.createShader(kind) as WebGLShader;
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-    throw new Error(gl.getShaderInfoLog(shader) ?? 'The shader would not compile');
-  return shader;
-};
-interface Program {
-  readonly use: () => void;
-  readonly at: (name: string) => WebGLUniformLocation | null;
-}
-/** Every program finds its inputs in the same places: `corner` first, then `patch_`. */
-const programOf = (gl: WebGL2RenderingContext, vertex: string, fragment: string): Program => {
-  const program = gl.createProgram() as WebGLProgram;
-  gl.attachShader(program, compiled(gl, gl.VERTEX_SHADER, vertex));
-  gl.attachShader(program, compiled(gl, gl.FRAGMENT_SHADER, fragment));
-  gl.bindAttribLocation(program, 0, 'corner');
-  gl.bindAttribLocation(program, 1, 'patch_');
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS))
-    throw new Error(gl.getProgramInfoLog(program) ?? 'The shaders do not fit together');
-  const places = new Map<string, WebGLUniformLocation | null>();
-  return {
-    use: () => gl.useProgram(program),
-    at: (name) => {
-      if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name));
-      return places.get(name) ?? null;
-    },
-  };
-};
 
 const imageFrom = async (url: string): Promise<HTMLImageElement> => {
   const image = new Image();

@@ -5,6 +5,7 @@ import type { Voyage } from './sim/types.ts';
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const VOYAGE = 'false-reckoning-voyage';
 const ATLAS = 'false-reckoning-atlas';
+const ABOARD = 'false-reckoning-aboard';
 
 /** Keeps the voyage and the atlas in the browser. Storage can be full or blocked, so nothing here throws. */
 export const createSaves = (store: () => Store) => {
@@ -27,6 +28,9 @@ export const createSaves = (store: () => Store) => {
     load: (): Voyage | undefined => deserialise(read(VOYAGE)),
     save: (voyage: Voyage): boolean => write(VOYAGE, serialise(voyage)),
     loadAtlas: (): Atlas | undefined => deserialiseAtlas(read(ATLAS)),
+    /** Whether the view from the ship was the last one looked at. */
+    aboard: (): boolean => read(ABOARD) === 'yes',
+    saveAboard: (aboard: boolean): boolean => write(ABOARD, aboard ? 'yes' : 'no'),
     saveAtlas: (atlas: Atlas): boolean => write(ATLAS, serialiseAtlas(atlas)),
   };
 };

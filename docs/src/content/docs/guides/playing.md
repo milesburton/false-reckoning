@@ -17,6 +17,11 @@ The game pauses when something needs you: land, a storm, a death, or a course th
 
 When the voyage ends, [the satellite Earth](../../reference/ending/) shows where you really went, and what went well or badly.
 
+## From the ship
+
+Press **See from the ship** to sail her on a 3D sea, with land coming up ahead when the lookout calls it. Click the sea to steer,
+and click the small chart to go back. [More about the view](../../reference/sea/).
+
 ## The globe
 
 It follows the ship until you move it. Drag to turn it, scroll or pinch to zoom, or use **+** and **−**. Shift and an arrow key

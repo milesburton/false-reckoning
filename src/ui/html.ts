@@ -19,6 +19,8 @@ export type Ask =
         | 'closer'
         | 'further'
         | 'find-ship'
+        | 'from-ship'
+        | 'from-above'
         | 'satellite'
         | 'old-chart'
         | 'replay';

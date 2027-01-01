@@ -21,6 +21,7 @@ export default defineConfig({
             { label: 'The people aboard', slug: 'reference/people' },
             { label: 'The atlas', slug: 'reference/atlas' },
             { label: 'The end of a voyage', slug: 'reference/ending' },
+            { label: 'The view from the ship', slug: 'reference/sea' },
             { label: 'The shores', slug: 'reference/shores' },
             { label: 'The history behind it', slug: 'reference/history' },
             { label: 'Credits and sources', slug: 'reference/credits' },

@@ -234,7 +234,7 @@ const atSea = (view: Known, can: Can): string => {
   return `${land}<h2>Course: ${pointOf(view.course)}</h2>
     <div class="helm">${button('◀', { type: 'steer', course: turn(view.course - 22.5) }, { name: 'Turn left' })}${compass(view)}${button('▶', { type: 'steer', course: turn(view.course + 22.5) }, { name: 'Turn right' })}</div>
     <p>${windText(view.wind)}. ${view.barred ? 'Land bars this course.' : against ? 'She cannot sail into it: steer out of the red.' : `About ${miles} miles today.`}</p>
-    <p><small>Click the globe to steer for a place, drag to turn it, scroll or pinch to zoom, or use the left and right arrow keys. Shift and an arrow turns the globe.</small></p>
+    <p><small>Click the globe or the sea to steer that way, drag to look round, scroll or pinch to zoom, or use the left and right arrow keys. Shift and an arrow looks round.</small></p>
     <h3>Sail</h3><p class="row">${choice<Canvas>(
       [
         ['easy', 'Easy'],
@@ -307,8 +307,8 @@ export const bar = (view: Known, name: string, { speed, running, asking }: Clock
 };
 
 /** Buttons for turning and zooming. The globe follows the ship until somebody moves it. */
-export const lookButtons = (moved: boolean, satellite?: boolean): string =>
-  `${satellite === undefined ? '' : satellite ? button('Old chart', { ask: 'old-chart' }) : button('Satellite', { ask: 'satellite' })}${button('+', { ask: 'closer' }, { name: 'Closer' })}${button('−', { ask: 'further' }, { name: 'Further away' })}${moved ? button('Follow the ship', { ask: 'find-ship' }) : ''}`;
+export const lookButtons = (moved: boolean, satellite?: boolean, aboard?: boolean): string =>
+  `${aboard === undefined ? '' : aboard ? button('The chart', { ask: 'from-above' }) : button('See from the ship', { ask: 'from-ship' }, { className: 'main' })}${satellite === undefined ? '' : satellite ? button('Old chart', { ask: 'old-chart' }) : button('Satellite', { ask: 'satellite' })}${button('+', { ask: 'closer' }, { name: 'Closer' })}${button('−', { ask: 'further' }, { name: 'Further away' })}${moved ? button('Follow the ship', { ask: 'find-ship' }) : ''}`;
 
 export const logList = (view: Known): string =>
   `<h2>Log</h2><ol>${view.log

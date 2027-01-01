@@ -5,11 +5,13 @@ import sharpPicture from './assets/earth-sharp.webp';
 import heights from './assets/heights.bin?url';
 import { APP_NAME } from './config.ts';
 import type { Place } from './content/places.ts';
+import { createRelief } from './relief.ts';
 import { accountOf, type Countries, cameAshoreIn, worstError } from './sim/account.ts';
 import { type Atlas, chartsFrom, EMPTY, remember } from './sim/atlas.ts';
 import { nextOrder } from './sim/captain.ts';
 import { attempt } from './sim/commands.ts';
 import { known, revealed } from './sim/known.ts';
+import { type Outlook, outlook } from './sim/outlook.ts';
 import { landedOn } from './sim/shores.ts';
 import { courseTo, shift, turn } from './sim/sphere.ts';
 import type { Command, Voyage } from './sim/types.ts';
@@ -19,6 +21,7 @@ import { type Ask, show } from './ui/html.ts';
 import { bar, cardText, ending, logList, lookButtons, panel, resultText, welcome } from './ui/panels.ts';
 import { drawChart, type Reveal } from './view/chart.ts';
 import { type Earth, loadEarth } from './view/earth.ts';
+import { bearingAt, type Eye, settled, sightOf } from './view/eye.ts';
 import {
   between,
   type Camera,
@@ -31,6 +34,8 @@ import {
   zoomed,
 } from './view/globe.ts';
 import { EASIEST, FULL, paced } from './view/pace.ts';
+import { drawRibbon } from './view/ribbon.ts';
+import { createSea, type Scene, type Sea } from './view/sea.ts';
 
 const find = <T extends Element>(selector: string): T => {
   const element = document.querySelector<T>(selector);
@@ -46,6 +51,8 @@ const [canvas, lookBox, barBox, panelBox, logBox, card] = [
   find<HTMLElement>('#card'),
 ];
 const pen = canvas.getContext('2d') as CanvasRenderingContext2D;
+const seaCanvas = find<HTMLCanvasElement>('#sea');
+const ribbon = find<HTMLCanvasElement>('#ribbon');
 document.title = APP_NAME;
 const credit = find<HTMLElement>('#credit');
 find('#build').textContent = `${__BUILD_DATE__.slice(0, 10)} · ${__BUILD_COMMIT__}`;
@@ -66,7 +73,20 @@ const saved = asked ? undefined : saves.load();
 
 const kept = (asked ? undefined : saves.loadAtlas()) ?? EMPTY;
 
+/** Where somebody stands to look at the ship, until they choose for themselves: behind her, to one side. */
+const ASTERN: Eye = { facing: 0, down: 5, away: 62 };
 const page = {
+  /** Looking from the ship and not at the chart. */
+  aboard: !asked && saves.aboard(),
+  /** The view of the ship on screen, and the one chosen by hand. */
+  eye: undefined as Eye | undefined,
+  eyeing: undefined as Eye | undefined,
+  seaPace: FULL,
+  seaDrawn: false,
+  /** The first pictures are slow on any machine, so they do not count against it. */
+  seaFirst: 3,
+  seaIdle: 0,
+  seaRoom: { left: 0, top: 0, width: 0, height: 0 },
   atlas: kept as Atlas,
   voyage: saved ?? createVoyage(freshSeed(), false, chartsFrom(kept)),
   started: saved !== undefined,
@@ -163,6 +183,52 @@ const begin = (auto: boolean): void => {
     satellite: true,
   });
 };
+/** The sea is got ready when it is first looked at. */
+const water = { sea: undefined as Sea | undefined, failed: false };
+const isAboard = (): boolean => page.aboard && page.started && !page.voyage.ended && !water.failed;
+const goAboard = (aboard: boolean): void => {
+  page.aboard = aboard;
+  saves.saveAboard(aboard);
+  page.dirty = true;
+  page.camera = undefined;
+};
+let pieces = 0;
+const relief = createRelief(() => {
+  pieces++;
+  page.moved = true;
+});
+/** Slow to work out, so it is kept until the day changes or more land arrives. */
+let lookout: { readonly key: string; readonly seen: Outlook | 'waiting' | undefined } = {
+  key: '',
+  seen: undefined,
+};
+const landInView = (): Outlook | 'waiting' | undefined => {
+  const { voyage } = page;
+  const key = [voyage.seed, voyage.day, voyage.ashore, lookout.seen === 'waiting' ? pieces : ''].join();
+  if (key !== lookout.key) {
+    const seen = outlook(voyage, relief);
+    lookout = {
+      key: [voyage.seed, voyage.day, voyage.ashore, seen === 'waiting' ? pieces : ''].join(),
+      seen,
+    };
+  }
+  return lookout.seen;
+};
+/** Towards the land if there is any, or else ahead past the sails. */
+const watching = (): Eye => {
+  const { voyage } = page;
+  const land = lookout.seen;
+  if (land && land !== 'waiting' && Number.isFinite(land.nearest.miles))
+    return { ...ASTERN, facing: land.nearest.bearing };
+  return { ...ASTERN, facing: turn(voyage.course + 38) };
+};
+const eyeNow = (): Eye => page.eyeing ?? page.eye ?? watching();
+const gaze = (eye: Eye): void => {
+  if (!page.eyeing) page.dirty = true;
+  page.eyeing = settled(eye);
+  page.moved = true;
+};
+
 /** Things a captain would want to be woken for. */
 const urgent = (before: Voyage, after: Voyage): boolean =>
   after.card !== undefined ||
@@ -227,12 +293,21 @@ const ask = (request: Ask): void => {
     case 'rest':
       change(advanceDay(page.voyage));
       return;
+    case 'from-ship':
+    case 'from-above':
+      goAboard(request.ask === 'from-ship');
+      return;
     case 'closer':
     case 'further':
+      if (isAboard()) {
+        gaze({ ...eyeNow(), away: eyeNow().away * (request.ask === 'closer' ? 1 / 1.4 : 1.4) });
+        return;
+      }
       look(zoomed(view(), request.ask === 'closer' ? 1.4 : 1 / 1.4));
       return;
     case 'find-ship':
       page.chosen = undefined;
+      page.eyeing = undefined;
       return;
     case 'satellite':
     case 'old-chart':
@@ -277,7 +352,12 @@ document.addEventListener('click', (event) => {
 const steerable = () =>
   page.started && !page.voyage.card && !page.news && !page.voyage.ended && !page.voyage.auto;
 const pointed = (event: PointerEvent): Place | undefined =>
-  page.frame && steerable() ? placeAt(page.frame, event.clientX, event.clientY) : undefined;
+  page.frame && steerable() && !isAboard() ? placeAt(page.frame, event.clientX, event.clientY) : undefined;
+const steerFor = (course: number): void => {
+  const leaving = page.voyage.ashore !== undefined;
+  order({ type: leaving ? 'setSail' : 'steer', course });
+  if (leaving && !page.problem) page.running = true;
+};
 /** Fingers or a mouse button held down on the globe. */
 const held = new Map<number, readonly [number, number]>();
 let travelled = 0;
@@ -295,7 +375,7 @@ const STILL = 6;
 canvas.addEventListener('pointermove', (event) => {
   const before = held.get(event.pointerId);
   page.moved = true;
-  if (!before || !page.frame) {
+  if (!before || !page.frame || isAboard()) {
     page.aim = event.pointerType === 'mouse' ? pointed(event) : undefined;
     return;
   }
@@ -319,18 +399,71 @@ canvas.addEventListener(
   'wheel',
   (event) => {
     event.preventDefault();
+    if (isAboard()) return;
     look(zoomed(view(), Math.exp(-Math.max(-120, Math.min(120, event.deltaY)) / 500)));
   },
   { passive: false },
 );
 canvas.addEventListener('click', (event) => {
+  // Beside the view from the ship, the small chart is a way back to the large one.
+  if (isAboard()) {
+    goAboard(false);
+    return;
+  }
   if (travelled >= STILL) return;
   const place = pointed(event as PointerEvent);
   if (!place) return;
-  const course = courseTo(page.voyage.reckoning.at, place);
-  const leaving = page.voyage.ashore !== undefined;
-  order({ type: leaving ? 'setSail' : 'steer', course });
-  if (leaving && !page.problem) page.running = true;
+  steerFor(courseTo(page.voyage.reckoning.at, place));
+});
+
+/** In the view from the ship, dragging looks about and a click steers for that part of the horizon. */
+const fingers = new Map<number, readonly [number, number]>();
+let wandered = 0;
+const gap = (): number => {
+  const [a, b] = [...fingers.values()];
+  return a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0;
+};
+seaCanvas.addEventListener('pointerdown', (event) => {
+  if (fingers.size === 0) wandered = 0;
+  fingers.set(event.pointerId, [event.clientX, event.clientY]);
+  seaCanvas.setPointerCapture(event.pointerId);
+});
+seaCanvas.addEventListener('pointermove', (event) => {
+  const before = fingers.get(event.pointerId);
+  if (!before) return;
+  const [right, down] = [event.clientX - before[0], event.clientY - before[1]];
+  wandered += Math.hypot(right, down);
+  const apart = gap();
+  fingers.set(event.pointerId, [event.clientX, event.clientY]);
+  if (wandered < STILL) return;
+  const eye = eyeNow();
+  gaze({
+    facing: eye.facing - (right / fingers.size) * 0.16,
+    down: eye.down + (down / fingers.size) * 0.12,
+    away: apart > 0 ? (eye.away * apart) / Math.max(1, gap()) : eye.away,
+  });
+  page.eye = page.eyeing;
+});
+for (const type of ['pointerup', 'pointercancel'] as const)
+  seaCanvas.addEventListener(type, (event) => fingers.delete(event.pointerId));
+seaCanvas.addEventListener(
+  'wheel',
+  (event) => {
+    event.preventDefault();
+    const eye = eyeNow();
+    gaze({ ...eye, away: eye.away * Math.exp(Math.max(-120, Math.min(120, event.deltaY)) / 500) });
+  },
+  { passive: false },
+);
+seaCanvas.addEventListener('click', (event) => {
+  if (wandered >= STILL || !steerable() || !page.eye) return;
+  const { left, top, width, height } = page.seaRoom;
+  const course = bearingAt(
+    sightOf(page.eye, width, height),
+    ((event.clientX - left) / width) * 2 - 1,
+    1 - ((event.clientY - top) / height) * 2,
+  );
+  steerFor(course);
 });
 const TURNS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [60, 0],
@@ -342,6 +475,11 @@ document.addEventListener('keydown', (event) => {
   const swing = event.shiftKey ? TURNS[event.key] : undefined;
   if (swing && page.frame) {
     event.preventDefault();
+    if (isAboard()) {
+      const eye = eyeNow();
+      gaze({ ...eye, facing: eye.facing - swing[0] * 0.16, down: eye.down + swing[1] * 0.12 });
+      return;
+    }
     look(dragged(view(), page.frame, ...swing));
     return;
   }
@@ -390,7 +528,11 @@ const draw = (): void => {
   show(logBox, logList(view));
   show(
     lookBox,
-    lookButtons(page.chosen !== undefined, voyage.ended && extras.earth ? page.satellite : undefined),
+    lookButtons(
+      (isAboard() ? page.eyeing : page.chosen) !== undefined,
+      voyage.ended && extras.earth ? page.satellite : undefined,
+      started && !voyage.ended && !water.failed ? isAboard() : undefined,
+    ),
   );
   const says = !started
     ? welcome(voyage.charts)
@@ -403,13 +545,25 @@ const draw = (): void => {
   if (says) show(card, says);
   const small = width < 760;
   const top = barBox.getBoundingClientRect().height;
-  page.room = {
-    width,
-    height,
+  const left = small ? 0 : panelBox.getBoundingClientRect().width;
+  const bottom = small ? panelBox.getBoundingClientRect().height : 0;
+  const aboard = isAboard();
+  document.body.classList.toggle('aboard', aboard);
+  seaCanvas.hidden = !aboard;
+  ribbon.hidden = !aboard;
+  const chart = canvas.getBoundingClientRect();
+  page.room = aboard
+    ? { width: chart.width, height: chart.height, top: 0, left: 0, bottom: 0 }
+    : { width, height, top, left, bottom };
+  page.seaRoom = {
+    left,
     top,
-    left: small ? 0 : panelBox.getBoundingClientRect().width,
-    bottom: small ? panelBox.getBoundingClientRect().height : 0,
+    width: Math.max(40, width - left),
+    height: Math.max(40, height - top - bottom),
   };
+  for (const element of [seaCanvas, ribbon])
+    Object.assign(element.style, { left: `${left}px`, top: `${top}px`, width: `${page.seaRoom.width}px` });
+  seaCanvas.style.height = `${page.seaRoom.height}px`;
   Object.assign(document.body.dataset, {
     ready: 'yes',
     day: String(voyage.day),
@@ -456,10 +610,72 @@ const drawGlobe = (seconds: number): void => {
   const reveal = revealAt(page.frame, ratio, seconds);
   drawChart(pen, page.frame, { view: known(voyage), truth: revealed(voyage), aim: page.aim, reveal });
   document.body.dataset.shown = reveal ? `${page.share.toFixed(1)} ${reveal.told.toFixed(1)}` : '';
-  document.body.dataset.ease = String(page.pace.ease);
-  document.body.dataset.triangles = String(page.share > 0 ? (extras.earth?.triangles() ?? 0) : 0);
-  credit.hidden = page.share === 0;
+  if (!isAboard()) document.body.dataset.ease = String(page.pace.ease);
+  if (!isAboard())
+    document.body.dataset.triangles = String(page.share > 0 ? (extras.earth?.triangles() ?? 0) : 0);
+  credit.hidden = page.share === 0 && !(isAboard() && lookout.seen);
   document.body.dataset.looking = page.camera.at.map((n) => n.toFixed(1)).join(' ');
+};
+
+const RIBBON = 34;
+const drawSea = (seconds: number): void => {
+  const { voyage, seaRoom } = page;
+  const fresh = !water.sea;
+  try {
+    water.sea ??= createSea(seaCanvas);
+  } catch {
+    water.failed = true;
+    page.dirty = true;
+    return;
+  }
+  const view = known(voyage);
+  const land = landInView();
+  const wanted = page.eyeing ?? watching();
+  const from = page.eye ?? wanted;
+  const share = calm.matches ? 1 : 1 - Math.exp(-seconds * 2.5);
+  page.eye = settled({
+    facing: from.facing + (turn(wanted.facing - from.facing + 180) - 180) * share,
+    down: from.down + (wanted.down - from.down) * share,
+    away: from.away + (wanted.away - from.away) * share,
+  });
+  const ratio = Math.min(2, devicePixelRatio || 1);
+  const scene: Scene = {
+    course: voyage.course,
+    wind: view.wind,
+    rig: {
+      canvas: voyage.canvas,
+      people: voyage.crew.length,
+      sails: voyage.sails,
+      anchored: voyage.ashore !== undefined,
+    },
+    land,
+    eye: page.eye,
+    width: seaRoom.width,
+    height: seaRoom.height,
+    ratio,
+    still: calm.matches,
+  };
+  // A machine without a graphics chip would freeze on a full picture, so it starts with the lightest.
+  if (fresh && water.sea.trial(scene) > 0.03) page.seaPace = { ...FULL, ease: EASIEST };
+  water.sea.draw(scene, seconds, page.seaPace.ease);
+  const [wide, high] = [Math.round(seaRoom.width * ratio), RIBBON * ratio];
+  if (ribbon.width !== wide || ribbon.height !== high) Object.assign(ribbon, { width: wide, height: high });
+  const ink = ribbon.getContext('2d') as CanvasRenderingContext2D;
+  ink.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const { wide: reach } = sightOf(page.eye, seaRoom.width, seaRoom.height);
+  drawRibbon(ink, seaRoom.width, RIBBON, {
+    facing: page.eye.facing,
+    reach: (Math.atan(reach) * 180) / Math.PI,
+    course: voyage.course,
+    wind: view.wind.from,
+    lands: voyage.sight?.bearings ?? [],
+  });
+  Object.assign(document.body.dataset, {
+    sea: land === 'waiting' ? 'waiting' : land ? 'land' : 'open',
+    triangles: String(water.sea.triangles()),
+    ease: String(page.seaPace.ease),
+    facing: page.eye.facing.toFixed(0),
+  });
 };
 
 if (page.voyage.ended) fetchExtras();
@@ -488,6 +704,19 @@ const tick = (now: number): void => {
   page.drawn = false;
   page.idle += seconds;
   if (page.share > 0 && page.pace.ease < EASIEST && !calm.matches && page.idle >= DRIFT) page.moved = true;
+  if (isAboard()) {
+    if (page.seaDrawn && page.seaFirst > 0) page.seaFirst--;
+    else if (page.seaDrawn) page.seaPace = paced(page.seaPace, passed);
+    page.seaDrawn = false;
+    page.seaIdle += seconds;
+    // A machine that cannot keep up even at the lowest detail gets a new picture twice a second.
+    const due = page.seaPace.ease < EASIEST || page.seaIdle >= 0.5;
+    if (calm.matches ? page.moved : due) {
+      drawSea(page.seaIdle);
+      page.seaIdle = 0;
+      page.seaDrawn = true;
+    }
+  }
   if (page.moved) {
     drawGlobe(seconds);
     page.idle = 0;
@@ -499,5 +728,6 @@ const tick = (now: number): void => {
 document.addEventListener('visibilitychange', () => {
   last = performance.now();
   page.drawn = false;
+  page.seaDrawn = false;
 });
 requestAnimationFrame(tick);

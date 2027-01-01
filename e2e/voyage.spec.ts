@@ -177,3 +177,27 @@ test('the end is still told when the picture cannot be fetched', async ({ page }
   await expect(page.locator('#panel')).toContainText('What went well');
   expect(errors).toEqual([]);
 });
+
+test('the view from the ship: look round, steer by it, and go back to the chart', async ({ page }) => {
+  const errors = await open(page, '/?seed=7&pace=4');
+  await press(page, 'I will be captain');
+  await press(page, 'Hire and buy as advised');
+  await press(page, 'See from the ship');
+  await page.waitForSelector('body[data-sea="land"]', { timeout: 30_000 });
+  const facing = () => page.evaluate(() => Number(document.body.dataset.facing));
+  const before = await facing();
+  const sea = await page.locator('#sea').boundingBox();
+  if (!sea) throw new Error('No sea');
+  const [x, y] = [sea.x + sea.width * 0.3, sea.y + sea.height * 0.5];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 200, y, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await facing()) - before), { timeout: 20_000 }).toBeGreaterThan(10);
+  await page.mouse.click(x, y);
+  await expect(page.locator('#panel')).toContainText('Course:');
+  await press(page, 'The chart');
+  await expect(page.locator('#sea')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'See from the ship' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
