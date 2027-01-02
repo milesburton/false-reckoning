@@ -1,16 +1,22 @@
+import type { ShipId } from '../content/ships.ts';
 import { turn } from '../sim/sphere.ts';
-
-/** In metres aboard: towards the bow, up from the water, and out to starboard. */
-export type Spot = readonly [number, number, number];
-type Shade = readonly [number, number, number];
-
-/** What a surface is made of, so that the shader can draw its grain. */
-const PLAIN = 0;
-const STRAKES = 1;
-const PLANKS = 2;
-const CLOTH = 3;
+import { BUILDS, type Build, type Lateen, type Mast, type Square } from './builds.ts';
+import {
+  CLOTH,
+  clamped,
+  type Mesh,
+  mix,
+  PLANKS,
+  ROPE,
+  type Shade,
+  type Spot,
+  STRAKES,
+  type Workshop,
+  workshop,
+} from './shape.ts';
 
 export interface Rig {
+  readonly ship: ShipId;
   readonly canvas: 'easy' | 'plain' | 'press';
   /** Degrees from the bow to where the wind comes from, clockwise. */
   readonly wind: number;
@@ -19,22 +25,23 @@ export interface Rig {
   readonly storm: boolean;
   readonly anchored: boolean;
   readonly people: number;
-  /** How worn the sails are, from 0 to 100. */
+  /** How sound the sails and the hull are, from 0 to 100. */
   readonly sails: number;
+  readonly hull: number;
+  /** How full the hold is, from 0 to 1. What will not fit below stands on deck. */
+  readonly cargo: number;
 }
-export interface Mesh {
-  /** Place, direction faced, colour, then grain across, grain along, and what it is made of. */
-  readonly corners: Float32Array;
-  readonly triangles: Uint32Array;
-}
-export const STRIDE = 12;
 
-const OAK: Shade = [0.27, 0.16, 0.085];
-const DARK: Shade = [0.085, 0.055, 0.035];
 const DECK: Shade = [0.46, 0.35, 0.22];
 const SPAR: Shade = [0.4, 0.26, 0.13];
-const ROPE: Shade = [0.13, 0.1, 0.07];
+const NEW_WOOD: Shade = [0.5, 0.36, 0.2];
 const CANVAS: Shade = [0.8, 0.74, 0.6];
+/** Spare canvas: older, browner or greyer than the sail. */
+const PATCHES: readonly Shade[] = [
+  [0.56, 0.46, 0.32],
+  [0.5, 0.47, 0.41],
+  [0.64, 0.52, 0.36],
+];
 const SKIN: Shade = [0.5, 0.31, 0.2];
 const CLOTHES: readonly Shade[] = [
   [0.36, 0.12, 0.08],
@@ -43,231 +50,203 @@ const CLOTHES: readonly Shade[] = [
   [0.2, 0.25, 0.14],
   [0.3, 0.24, 0.18],
 ];
+const RAD = Math.PI / 180;
+/** Metres above the water. */
+const TAR_LINE = 0.45;
+/** Spreads things about without pattern, and always the same way. */
+const scattered = (i: number, step: number): number => (i * step + 0.37) % 1;
 
-const LENGTH = 11;
-const KEEL = -2.2;
-const STERN = -0.3;
-const FORE = 0.55;
-const mix = (a: number, b: number, share: number): number => a + (b - a) * share;
-const clamped = (n: number, low = 0, high = 1): number => Math.max(low, Math.min(high, n));
-
-/** Half her width at the rail: bluff at the bow, and cut off square at the stern. */
-export const halfBeam = (along: number): number =>
+/** Half her width at the rail. The water shader works out the same shape, to keep the sea off her deck. */
+export const halfBeam = ({ beam, bluff, stern }: Build, along: number): number =>
   along > 0.1
-    ? 3.5 * Math.sqrt(Math.max(0, 1 - ((along - 0.1) / 0.9) ** 2.3))
-    : 3.5 * (1 - 0.3 * clamped((-along - 0.2) / 0.8) ** 2);
-const railAt = (along: number): number => 2.5 + 1.1 * along * along;
-const rake = (along: number, share: number): number =>
-  along > 0 ? 1.9 * along ** 3 * share : -0.5 * share * along ** 2;
+    ? beam * Math.sqrt(Math.max(0, 1 - ((Math.min(1, along) - 0.1) / 0.9) ** bluff))
+    : beam * (1 - (1 - stern) * clamped((-along - 0.2) / 0.8) ** 2);
+const railAt = ({ rail, sheer }: Build, along: number): number =>
+  rail + (along > 0 ? sheer.bow : sheer.stern) * along * along;
+const lean = ({ rake }: Build, along: number, share: number): number =>
+  along > 0 ? rake * along ** 3 * share : -0.5 * share * along ** 2;
+/** The height of the highest deck at a place along the hull. */
+export const deckAt = ({ aft, poop, fore, waist }: Build, along: number): number =>
+  poop && along < poop.from
+    ? poop.deck
+    : along < aft.from
+      ? aft.deck
+      : fore && along > fore.from
+        ? fore.deck
+        : waist;
 
-export const boat = (rig: Rig): Mesh => {
-  const corners: number[] = [];
-  const triangles: number[] = [];
-
-  /** A sheet of little squares bent to a shape, with its directions worked out from its neighbours. */
-  const sheet = (
-    wide: number,
-    high: number,
-    shape: (u: number, v: number) => Spot,
-    paint: Shade | ((u: number, v: number) => Shade),
-    made = PLAIN,
-    grain: (u: number, v: number) => readonly [number, number] = (u, v) => [u, v],
-  ): void => {
-    const first = corners.length / STRIDE;
-    for (let j = 0; j <= high; j++)
-      for (let i = 0; i <= wide; i++) {
-        const [u, v] = [i / wide, j / high];
-        const e = 0.004;
-        const at = shape(u, v);
-        const [a, b] = [shape(Math.min(1, u + e), v), shape(Math.max(0, u - e), v)];
-        const [c, d] = [shape(u, Math.min(1, v + e)), shape(u, Math.max(0, v - e))];
-        const [ux, uy, uz] = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-        const [vx, vy, vz] = [c[0] - d[0], c[1] - d[1], c[2] - d[2]];
-        const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx] as const;
-        const size = Math.hypot(...n) || 1;
-        corners.push(...at, n[0] / size, n[1] / size, n[2] / size);
-        corners.push(...(typeof paint === 'function' ? paint(u, v) : paint), ...grain(u, v), made);
-      }
-    for (let j = 0; j < high; j++)
-      for (let i = 0; i < wide; i++) {
-        const k = first + j * (wide + 1) + i;
-        triangles.push(k, k + 1, k + wide + 1, k + 1, k + wide + 2, k + wide + 1);
-      }
-  };
-  /** A round pole between two spots. */
-  const pole = (from: Spot, to: Spot, thick: number, thin: number, paint: Shade, sides = 8): void => {
-    const way = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const;
-    const size = Math.hypot(...way) || 1;
-    const [x, y, z] = [way[0] / size, way[1] / size, way[2] / size];
-    const aside: Spot = Math.abs(y) > 0.9 ? [1, 0, 0] : [0, 1, 0];
-    const p = [
-      y * aside[2] - z * aside[1],
-      z * aside[0] - x * aside[2],
-      x * aside[1] - y * aside[0],
-    ] as const;
-    const length = Math.hypot(...p);
-    const [px, py, pz] = [p[0] / length, p[1] / length, p[2] / length];
-    const [qx, qy, qz] = [y * pz - z * py, z * px - x * pz, x * py - y * px];
-    sheet(
-      sides,
-      1,
-      (u, v) => {
-        const [s, c] = [Math.sin(u * 2 * Math.PI), Math.cos(u * 2 * Math.PI)];
-        const r = mix(thick, thin, v);
-        return [
-          from[0] + way[0] * v + (px * c + qx * s) * r,
-          from[1] + way[1] * v + (py * c + qy * s) * r,
-          from[2] + way[2] * v + (pz * c + qz * s) * r,
-        ];
-      },
-      paint,
-      PLAIN,
-      (u, v) => [u, v * size],
-    );
-  };
-  const rope = (from: Spot, to: Spot, r = 0.03): void => pole(from, to, r, r, ROPE, 3);
-  const box = ([x, y, z]: Spot, [dx, dy, dz]: Spot, paint: Shade): void => {
-    const sides: readonly ((u: number, v: number) => Spot)[] = [
-      (u, v) => [x + dx * (2 * u - 1), y + dy, z + dz * (1 - 2 * v)],
-      (u, v) => [x + dx * (2 * u - 1), y + dy * v, z + dz],
-      (u, v) => [x + dx * (1 - 2 * u), y + dy * v, z - dz],
-      (u, v) => [x + dx, y + dy * v, z + dz * (1 - 2 * u)],
-      (u, v) => [x - dx, y + dy * v, z + dz * (2 * u - 1)],
-    ];
-    for (const side of sides) sheet(1, 1, side, paint);
-  };
-
-  // The hull, one side at a time, from keel to rail.
+const buildHull = (build: Build, { sheet, pole, box }: Workshop, rig: Rig): void => {
+  const { half, keel, wood, tar, waist, aft, poop, fore } = build;
   const shellAt = (along: number, up: number, side: number): Spot => {
-    const rail = railAt(along);
     const fine = mix(0.42, 1.5, Math.abs(along) ** 2.5);
     const round = Math.sin((clamped(up) * Math.PI) / 2) ** fine * (1 - 0.07 * clamped((up - 0.6) / 0.4) ** 2);
     return [
-      along * LENGTH + rake(along, up),
-      mix(KEEL + 0.8 * Math.abs(along) ** 4, rail, up),
-      halfBeam(along) * round * side,
+      along * half + lean(build, along, up),
+      mix(keel + 0.8 * Math.abs(along) ** 4, railAt(build, along), up),
+      halfBeam(build, along) * round * side,
     ];
   };
-  const tarred = (y: number): Shade => (y < 0.5 ? DARK : OAK);
   for (const side of [-1, 1]) {
-    sheet(
-      90,
-      26,
-      (u, v) => shellAt(u * 2 - 1, v, side),
-      (u, v) => tarred(shellAt(u * 2 - 1, v, side)[1]),
-      STRAKES,
-      (u, v) => [v * 17, u * 22],
-    );
+    // Tarred below, and bare above, with the join along the waterline.
+    const join = (along: number): number => {
+      const foot = shellAt(along, 0, 1)[1];
+      return (TAR_LINE - foot) / (railAt(build, along) - foot);
+    };
+    for (const above of [false, true]) {
+      const up = (u: number, v: number): number => (above ? mix(join(u * 2 - 1), 1, v) : join(u * 2 - 1) * v);
+      sheet(
+        90,
+        14,
+        (u, v) => shellAt(u * 2 - 1, up(u, v), side),
+        above ? wood : tar,
+        STRAKES,
+        (u, v) => [up(u, v) * 15, u * half * 2],
+      );
+    }
     // Heavy strakes that stand proud of the planking.
-    for (const up of [0.66, 0.8, 0.985])
+    for (const up of [0.66, 0.81, 0.985])
       sheet(
         70,
         2,
         (u, v) => {
           const [x, y, z] = shellAt(u * 1.995 - 0.997, up + (v - 0.5) * 0.045, side);
-          return [x, y, z + side * (0.1 + 0.05 * Math.sin(v * Math.PI))];
+          return [x, y, z + side * (0.09 + 0.05 * Math.sin(v * Math.PI))];
         },
-        DARK,
+        tar,
       );
   }
-  const transom = (low: number, high: number): void =>
+  // Boards nailed over old wounds have gone grey like the rest. New ones have not.
+  const wounds = Math.round(clamped((94 - rig.hull) / 8, 0, 9));
+  for (let i = 0; i < build.patches + wounds; i++) {
+    const old = i < build.patches;
+    const [along, up] = [-0.82 + 1.5 * scattered(i, 0.618), 0.62 + 0.26 * scattered(i, 0.414)];
+    const side = i % 2 === 0 ? 1 : -1;
+    const [wide, high] = [0.05 + 0.04 * scattered(i, 0.73), 0.05 + 0.03 * scattered(i, 0.29)];
+    const shade: Shade = old ? [wood[0] * 1.45, wood[1] * 1.4, wood[2] * 1.35] : NEW_WOOD;
     sheet(
-      10,
-      8,
+      6,
+      3,
       (u, v) => {
-        const up = mix(low, high, v);
-        const [x, y, z] = shellAt(-1, Math.min(1, up), 1);
-        return [x, y + Math.max(0, up - 1) * 2.2, z * (u * 2 - 1)];
+        const [x, y, z] = shellAt(along + (u - 0.5) * wide * 2, up + (v - 0.5) * high * 2, side);
+        return [x, y, z + side * 0.06];
       },
-      OAK,
+      shade,
       STRAKES,
-      (_, v) => [v * 14, 0],
+      (u, v) => [v * 3, u * 4],
     );
-  transom(0, 2);
+  }
+
+  const highest = Math.max(railAt(build, -1), (poop ?? aft).deck + 0.25);
+  sheet(
+    10,
+    10,
+    (u, v) => {
+      const above = (v - 0.7) / 0.3;
+      const [x, y, z] = shellAt(-1, Math.min(1, v / 0.7), 1);
+      return [x, above > 0 ? mix(y, highest, above) : y, z * (u * 2 - 1)];
+    },
+    wood,
+    STRAKES,
+    (_, v) => [v * 18, 0],
+  );
 
   const deck = (from: number, to: number, y: number): void =>
     sheet(
       30,
       8,
       (u, v) => {
+        // As wide as the hull is at that height, which near the bow is much less than at the rail.
         const along = mix(from, to, u);
-        return [
-          along * LENGTH + rake(along, 0.9),
-          y + 0.12 * (1 - (v * 2 - 1) ** 2),
-          halfBeam(along) * 0.96 * (v * 2 - 1),
-        ];
+        const foot = shellAt(along, 0, 1)[1];
+        const [x, , edge] = shellAt(along, clamped((y - foot) / (railAt(build, along) - foot)), 1);
+        return [x, y + 0.1 * (1 - (v * 2 - 1) ** 2), edge * 0.98 * (v * 2 - 1)];
       },
       DECK,
       PLANKS,
-      (u, v) => [v * 24, u * (to - from) * LENGTH],
+      (u, v) => [v * build.beam * 7, u * (to - from) * half],
     );
-  const [WAIST, QUARTER, HEAD] = [1.5, 3.9, 4.1];
-  deck(STERN, FORE, WAIST);
-  deck(-1, STERN, QUARTER);
-  deck(FORE, 0.985, HEAD);
   /** The raised works at each end, with a rail round the top. */
-  const castle = (from: number, to: number, top: number): void => {
+  const castle = (from: number, to: number, floor: number, base: (along: number) => number): void => {
+    const top = floor + 0.2;
     for (const side of [-1, 1]) {
       const wall = (along: number, y: number): Spot => [
-        along * LENGTH + rake(along, 1),
+        along * half + lean(build, along, 1),
         y,
-        halfBeam(along) * 0.95 * side,
+        halfBeam(build, along) * 0.95 * side,
       ];
       sheet(
         36,
         4,
         (u, v) => {
           const along = mix(from, to, u);
-          return wall(along, mix(railAt(along) - 0.1, top, v));
+          return wall(along, mix(base(along), Math.max(base(along), top), v));
         },
-        OAK,
+        wood,
         STRAKES,
         (u, v) => [v * 6, u * 9],
       );
-      const rail = (along: number): Spot => {
-        const [x, y, z] = wall(along, top + 0.75);
-        return [x, y, z];
+      const end = Math.min(to, 0.97);
+      const posts = Math.max(3, Math.round((end - from) * half * 1.4));
+      const post = (i: number, y: number): Spot => {
+        const along = mix(from, end, i / posts);
+        return wall(along, Math.max(top, railAt(build, along)) + y);
       };
-      const posts = 9;
       for (let i = 0; i <= posts; i++) {
-        const along = mix(from, Math.min(to, 0.97), i / posts);
-        const [x, , z] = wall(along, top);
-        pole([x, top - 0.1, z], rail(along), 0.06, 0.06, OAK, 5);
-        if (i > 0)
-          pole(rail(mix(from, Math.min(to, 0.97), (i - 1) / posts)), rail(along), 0.08, 0.08, DARK, 5);
+        pole(post(i, -0.1), post(i, 0.75), 0.05, 0.05, wood, 5);
+        if (i > 0) pole(post(i - 1, 0.75), post(i, 0.75), 0.07, 0.07, tar, 5);
       }
     }
   };
-  castle(-1, STERN, QUARTER + 0.25);
-  castle(FORE, 0.985, HEAD + 0.25);
-  const bulkhead = (along: number, top: number): void => {
-    const half = halfBeam(along) * 0.95;
+  const bulkhead = (along: number, low: number, top: number): void => {
+    const side = halfBeam(build, along) * 0.95;
     sheet(
       12,
       1,
-      (u, v) => [along * LENGTH, mix(WAIST, top, v), half * (u * 2 - 1)],
-      (u) => (Math.abs(u - 0.5) < 0.1 ? DARK : OAK),
+      (u, v) => [along * half, mix(low, top, v), side * (u * 2 - 1)],
+      (u) => (Math.abs(u - 0.5) < 0.12 ? tar : wood),
       STRAKES,
-      (u) => [u * 18, 0],
+      (u) => [u * 16, 0],
     );
-    pole([along * LENGTH, top, -half], [along * LENGTH, top, half], 0.09, 0.09, DARK, 6);
+    pole([along * half, top, -side], [along * half, top, side], 0.08, 0.08, tar, 6);
   };
-  bulkhead(STERN, QUARTER + 0.1);
-  bulkhead(FORE, HEAD + 0.1);
-  // Steps up to the quarterdeck, a hatch, the rudder and the ship's boat.
+  const onRail = (along: number): number => railAt(build, along) - 0.1;
+  deck(aft.from, fore?.from ?? 0.97, waist);
+  deck(poop?.from ?? -1, aft.from, aft.deck);
+  castle(poop?.from ?? -1, aft.from, aft.deck, onRail);
+  bulkhead(aft.from, waist, aft.deck + 0.1);
+  if (poop) {
+    deck(-1, poop.from, poop.deck);
+    castle(-1, poop.from, poop.deck, onRail);
+    bulkhead(poop.from, aft.deck, poop.deck + 0.1);
+  }
+  if (fore) {
+    deck(fore.from, 0.985, fore.deck);
+    castle(fore.from, 0.985, fore.deck, onRail);
+    bulkhead(fore.from, waist, fore.deck + 0.1);
+  }
+  const climb = aft.deck - waist;
   for (let i = 0; i < 6; i++)
-    box([STERN * LENGTH + 0.3 + i * 0.28, WAIST, 2.1], [0.14, 2.2 - i * 0.38, 0.45], DECK);
-  box([1.9, WAIST, 0], [0.9, 0.35, 0.9], OAK);
-  box([-11.9, -1.8, 0], [0.5, 4.3, 0.09], DARK);
+    box(
+      [aft.from * half + 0.25 + i * 0.24, waist, halfBeam(build, aft.from) * 0.62],
+      [0.12, climb * (0.85 - i * 0.14), 0.38],
+      DECK,
+    );
+  box([-half - 0.85, keel + 0.5, 0], [0.42, railAt(build, -1) - keel + 0.2, 0.08], tar);
+};
+
+/** The hatch, the ship's boat, and casks that will not fit below. */
+const stow = (build: Build, { sheet, pole, box }: Workshop, rig: Rig, main: number): void => {
+  const { waist, half, aft, wood } = build;
+  box([main - 1.5, waist, 0], [0.65, 0.3, 0.7], wood);
   for (const side of [-1, 1])
     sheet(
       16,
       6,
       (u, v) => {
-        const wide = 0.85 * Math.sqrt(Math.max(0, 1 - Math.abs(u * 2 - 1) ** 2.6));
+        const wide = 0.75 * Math.sqrt(Math.max(0, 1 - Math.abs(u * 2 - 1) ** 2.6));
         return [
-          3.1 + u * 2.6,
-          WAIST + 0.25 + 0.75 * v ** 1.6 + 0.12 * (u * 2 - 1) ** 2,
+          main + 1 + u * 2.6,
+          waist + 0.25 + 0.65 * v ** 1.6 + 0.12 * (u * 2 - 1) ** 2,
           side * (wide * v ** 0.5),
         ];
       },
@@ -275,196 +254,291 @@ export const boat = (rig: Rig): Mesh => {
       STRAKES,
       (_, v) => [v * 6, 0],
     );
+  const start = aft.from * half + 2.1;
+  for (let i = 0; i < Math.round(clamped(rig.cargo) * 8); i++) {
+    const x = start + Math.floor(i / 2) * 0.85;
+    const z = (i % 2 === 0 ? 1 : -1) * (halfBeam(build, x / half) * 0.86 - 0.42);
+    const cask = (y: number): Spot => [x, waist + y, z];
+    pole(cask(0), cask(0.45), 0.29, 0.36, SPAR, 10);
+    pole(cask(0.45), cask(0.9), 0.36, 0.29, SPAR, 10);
+    pole(cask(0.9), cask(0.91), 0.29, 0.01, DECK, 10);
+    for (const y of [0.15, 0.72]) pole(cask(y), cask(y + 0.06), 0.355, 0.355, ROPE, 10);
+  }
+};
 
-  // Masts, and which way the yards are swung to catch the wind.
+const topOf = (x: number, top: number): number => x - (top - 2) * 0.015;
+
+const buildRig = (build: Build, { sheet, pole, rope }: Workshop, rig: Rig): void => {
+  const { half, masts } = build;
+  // Which way the yards are swung to catch the wind.
   const from = turn(rig.wind + 180) - 180;
-  const swing = (clamped((180 - Math.abs(from)) * 0.5, 0, 55) * Math.PI) / 180;
-  const brace = rig.anchored ? 0 : -Math.sign(from || 1) * swing;
-  const [nx, nz] = [Math.cos(brace), Math.sin(brace)];
-  const [yx, yz] = [-Math.sin(brace), Math.cos(brace)];
+  const lee = -Math.sign(from || 1);
+  const brace = rig.anchored ? 0 : lee * clamped((180 - Math.abs(from)) * 0.5, 0, 55) * RAD;
   const full = rig.anchored || Math.abs(from) < 50 ? 0.25 : 0.35 + 1.9 * Math.min(1, rig.strength * 1.25);
-  const bare = rig.anchored;
   const worn = 1 - clamped(rig.sails / 100);
+  const mended = Math.round(build.patches / 2 + worn * 7);
+  const shortened = rig.canvas === 'easy' || rig.storm;
   const cloth = (u: number, v: number): Shade => {
     const stain = 1 - 0.5 * worn * (0.5 + 0.5 * Math.sin(u * 17 + Math.sin(v * 11) * 3));
     return [CANVAS[0] * stain, CANVAS[1] * stain, CANVAS[2] * stain * (1 - 0.1 * worn)];
   };
-  const topOf = (x: number, top: number): number => x - (top - 2) * 0.015;
-  const mast = (x: number, foot: number, top: number, thick: number): void =>
-    pole([x, foot, 0], [topOf(x, top), top, 0], thick, thick * 0.5, SPAR, 12);
-  const square = (
-    x: number,
-    yard: number,
-    foot: number,
-    above: number,
-    below: number,
-    set: boolean,
-  ): void => {
-    const cx = topOf(x, yard) + 0.35 * nx;
-    const end = (u: number, y: number, ahead = 0): Spot => [
-      cx + yx * u + nx * ahead,
-      y,
-      0.35 * nz + yz * u + nz * ahead,
-    ];
-    pole(end(0, yard), end(above * 1.1, yard), 0.16, 0.07, SPAR);
-    pole(end(0, yard), end(-above * 1.1, yard), 0.16, 0.07, SPAR);
-    if (!set) {
-      for (const way of [-1, 1]) pole(end(0, yard - 0.25), end(way * above, yard - 0.2), 0.34, 0.13, CANVAS);
-      return;
-    }
-    sheet(
-      24,
-      20,
-      (u, v) => {
-        const across = u * 2 - 1;
-        const belly =
-          full * Math.sin(Math.PI * Math.min(1, v * 0.86 + 0.02)) ** 0.8 * (1 - 0.75 * across * across);
-        const arch = 0.9 * (1 - across * across) * v ** 4;
-        return end(
-          across * mix(above, below, v),
-          mix(yard - 0.12, foot, v) + arch,
-          belly * (above / 5.5) + 0.05,
+  /** Squares of other canvas sewn over the tears, on both faces. */
+  const sew = (sail: (u: number, v: number, off: number) => Spot, size: number, salt: number): void => {
+    for (let i = 0; i < mended; i++) {
+      const [u0, v0] = [0.1 + 0.68 * scattered(i + salt, 0.618), 0.14 + 0.6 * scattered(i + salt, 0.414)];
+      const [wide, high] = [(0.5 + 0.4 * scattered(i, 0.73)) / size, (0.5 + 0.4 * scattered(i, 0.29)) / size];
+      const shade = PATCHES[(i + salt) % PATCHES.length] as Shade;
+      for (const off of [-0.035, 0.035])
+        sheet(
+          4,
+          4,
+          (u, v) => sail(u0 + u * wide, v0 + v * high, off),
+          shade,
+          CLOTH,
+          () => [0, 0],
         );
-      },
-      cloth,
-      CLOTH,
-      (u, v) => [u * above * 2.4, v * (yard - foot)],
-    );
-    // Ropes that hold the lower corners.
-    for (const way of [-1, 1]) {
-      rope(end(way * below, foot, 0.05), [x + 4, 2.6, way * 2.9]);
-      rope(end(way * below, foot, 0.05), [x - 5, 2.8, way * 2.9]);
-      rope(end(way * above * 1.05, yard), [topOf(x, yard + 2.6), yard + 2.6, 0]);
     }
   };
-  const shrouds = (x: number, top: number, rail: number, lines: number): void => {
+
+  interface Hung extends Omit<Square, 'kind'> {
+    /** What the yard hangs from, and where its ropes come down. */
+    readonly x: number;
+    readonly set: boolean;
+    readonly salt: number;
+    readonly led: boolean;
+  }
+  const square = ({ x, yard, foot, above, below, set, salt, led }: Hung): void => {
+    const [nx, nz] = [Math.cos(brace), Math.sin(brace)];
+    const end = (u: number, y: number, ahead = 0): Spot => [
+      x + nx * (0.3 + ahead) - nz * u,
+      y,
+      nz * (0.3 + ahead) + nx * u,
+    ];
+    const thick = 0.07 + above * 0.016;
+    pole(end(0, yard), end(above * 1.1, yard), thick, thick * 0.45, SPAR);
+    pole(end(0, yard), end(-above * 1.1, yard), thick, thick * 0.45, SPAR);
+    if (!set) {
+      for (const way of [-1, 1])
+        pole(end(0, yard - 0.2), end(way * above, yard - 0.16), 0.1 + above * 0.04, 0.11, CANVAS);
+      return;
+    }
+    const sail = (u: number, v: number, off = 0): Spot => {
+      const across = u * 2 - 1;
+      const belly =
+        full * Math.sin(Math.PI * Math.min(1, v * 0.86 + 0.02)) ** 0.8 * (1 - 0.75 * across * across);
+      const arch = (yard - foot) * 0.08 * (1 - across * across) * v ** 4;
+      return end(
+        across * mix(above, below, v),
+        mix(yard - 0.1, foot, v) + arch,
+        belly * (above / 5.5) + 0.05 + off,
+      );
+    };
+    sheet(24, 20, sail, cloth, CLOTH, (u, v) => [u * above * 2.4, v * (yard - foot)]);
+    sew(sail, above * 1.8, salt);
+    if (!led) return;
+    // Ropes that hold the lower corners.
+    for (const way of [-1, 1]) {
+      const side = (at: number): Spot => {
+        const along = clamped(at / half, -0.95, 0.95);
+        return [along * half, railAt(build, along), way * halfBeam(build, along) * 0.95];
+      };
+      rope(end(way * below, foot, 0.05), side(x + 3.2), 0.025);
+      rope(end(way * below, foot, 0.05), side(x - 4), 0.025);
+      rope(end(way * above * 1.05, yard), [x, yard + 2, 0], 0.025);
+    }
+  };
+  const lateen = (mast: Mast, sail: Lateen, set: boolean, size: number, salt: number): void => {
+    // The yard hangs to leeward, and its after end swings out as the wind comes from behind.
+    const out = rig.anchored ? 0 : clamped((Math.abs(from) - 40) / 120) * sail.swing * RAD;
+    const hung = ([ahead, y]: readonly [number, number], belly = 0): Spot => {
+      const [dx, dz] = [ahead * size, 0.25 + belly];
+      return [
+        topOf(mast.at, y) + dx * Math.cos(out) + dz * Math.sin(out),
+        mix(sail.clew[1], y, size),
+        lee * (dz * Math.cos(out) - dx * Math.sin(out)),
+      ];
+    };
+    const { low, peak, clew } = sail;
+    const long = Math.hypot(peak[0] - low[0], peak[1] - low[1]) * size;
+    const middle: readonly [number, number] = [mix(low[0], peak[0], 0.45), mix(low[1], peak[1], 0.45)];
+    const thick = 0.05 + long * 0.006;
+    pole(hung(middle), hung(low), thick, thick * 0.7, SPAR);
+    pole(hung(middle), hung(peak), thick, thick * 0.35, SPAR);
+    if (!set) {
+      const under = ([x, y]: readonly [number, number], drop: number) => hung([x, y - drop]);
+      pole(under(middle, 0.2), under(low, 0.15), 0.07 + long * 0.011, 0.08, CANVAS);
+      pole(under(middle, 0.2), under(peak, 0.35), 0.07 + long * 0.011, 0.07, CANVAS);
+      return;
+    }
+    const spread = (u: number, v: number, off = 0): Spot => {
+      const head = [mix(low[0], peak[0], u), mix(low[1], peak[1], u)] as const;
+      const belly =
+        full * long * 0.055 * Math.sin(Math.PI * v) * Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.1));
+      return hung([mix(head[0], clew[0], v), mix(head[1], clew[1], v) - 0.08], belly + off);
+    };
+    sheet(18, 18, spread, cloth, CLOTH, (u, v) => [u * long, v * long * 0.6]);
+    sew(spread, long * 0.8, salt);
+    const aft = clamped((mast.at + clew[0] - 1.5) / half, -0.98, 0.98);
+    rope(hung(clew), [aft * half, railAt(build, aft) + 0.2, 0], 0.025);
+  };
+  const shrouds = ({ at, lines }: Mast, top: number): void => {
     for (const side of [-1, 1]) {
       const foot = (i: number): Spot => {
-        const at = x - 0.4 - i * 0.62;
-        return [at, rail, side * (halfBeam(at / LENGTH) * 0.97 + 0.1)];
+        const x = at - 0.3 - i * 0.5;
+        const along = clamped(x / half, -0.97, 0.97);
+        const rail = Math.max(railAt(build, along), deckAt(build, along) + 0.2);
+        return [x, rail, side * (halfBeam(build, along) * 0.97 + 0.08)];
       };
-      const head: Spot = [topOf(x, top), top, 0];
-      for (let i = 0; i < lines; i++) rope(foot(i), head, 0.032);
-      for (let up = 1; up < 16; up++) {
-        const share = up / 17;
+      const head: Spot = [topOf(at, top), top, 0];
+      for (let i = 0; i < lines; i++) rope(foot(i), head, 0.028);
+      for (let up = 1; up < 14; up++) {
         const on = (i: number): Spot => {
           const f = foot(i);
-          return [mix(f[0], head[0], share), mix(f[1], head[1], share), mix(f[2], head[2], share)];
+          return [mix(f[0], head[0], up / 15), mix(f[1], head[1], up / 15), mix(f[2], head[2], up / 15)];
         };
-        rope(on(0), on(lines - 1), 0.016);
+        rope(on(0), on(lines - 1), 0.014);
       }
     }
   };
-  const [MAIN, FOREMAST, MIZZEN] = [0.4, 7.4, -7];
-  mast(MAIN, -1, 24, 0.36);
-  mast(FOREMAST, 2, 17.5, 0.25);
-  mast(MIZZEN, 2, 14.5, 0.2);
-  shrouds(MAIN, 18.5, 2.7, 6);
-  shrouds(FOREMAST, 14, 4.9, 4);
-  shrouds(MIZZEN, 12.5, 4.9, 3);
-  pole([9, 4.3, 0], [16.5, 8.2, 0], 0.22, 0.1, SPAR);
-  rope([topOf(MAIN, 18.6), 18.6, 0], [8.2, 5, 0], 0.045);
-  rope([topOf(FOREMAST, 14.2), 14.2, 0], [16.2, 8, 0], 0.04);
-  rope([topOf(MAIN, 18), 18, 0], [topOf(MIZZEN, 12.4), 12.4, 0], 0.03);
-  // The lookout's basket.
-  const basket = topOf(MAIN, 19);
-  sheet(
-    18,
-    3,
-    (u, v) => {
-      const r = mix(0.5, 1.05, v);
-      return [basket + Math.cos(u * 2 * Math.PI) * r, 18.6 + v * 1.1, Math.sin(u * 2 * Math.PI) * r];
-    },
-    OAK,
-    STRAKES,
-    (u) => [u * 20, 0],
-  );
-  sheet(
-    12,
-    1,
-    (u, v) => [basket + Math.cos(u * 2 * Math.PI) * 0.55 * v, 18.65, Math.sin(u * 2 * Math.PI) * 0.55 * v],
-    DECK,
-  );
 
-  const shortened = rig.canvas === 'easy' || rig.storm;
-  square(MAIN, 16.8, shortened ? 9.6 : 5.9, 5.9, 6.3, !bare && !(rig.storm && rig.canvas === 'easy'));
-  if (rig.canvas === 'press') square(MAIN, 22.9, 19.9, 1.9, 2.7, !bare);
-  square(FOREMAST, 13.2, shortened ? 9 : 6.8, 3.5, 3.9, !bare);
-  // The slanting yard at the stern, with its three-cornered sail.
-  const lee = -Math.sign(from || 1);
-  const [low, peak]: readonly [Spot, Spot] = [
-    [-3.1, 5.6, 0.3 * lee],
-    [-10.6, 17.2, 0.3 * lee],
-  ];
-  pole(low, peak, 0.13, 0.07, SPAR);
-  if (!bare && !rig.storm)
+  const square0 = masts.findIndex((m) => m.sail.kind === 'square');
+  const mainmast = mainOf(build);
+  const sprit = build.bowsprit;
+  const bow = Math.max(deckAt(build, 0.9), railAt(build, 0.9) - 0.3) + 0.3;
+  const butt: Spot = [half * 0.82, bow, 0];
+  const stem: Spot = [half * 0.96 + lean(build, 1, 1), railAt(build, 1), 0];
+  const nose: Spot = sprit ? [sprit.to[0], sprit.to[1], 0] : stem;
+  if (sprit) pole(butt, nose, 0.19, 0.08, SPAR);
+  for (const [i, mast] of masts.entries()) {
+    const { at, top, thick, sail, topsail } = mast;
+    pole([at, build.waist - 1, 0], [topOf(at, top), top, 0], thick, thick * 0.5, SPAR, 12);
+    const head = sail.kind === 'square' ? Math.min(top - 0.4, sail.yard + 1.1) : top - 0.3;
+    shrouds(mast, head);
+    // A stay from each masthead to whatever stands ahead of it.
+    const next = masts[i - 1];
+    const ahead: Spot = next ? [next.at - 0.3, deckAt(build, next.at / half) + 0.6, 0] : nose;
+    rope([topOf(at, head), head, 0], ahead, 0.035);
+    if (sail.kind === 'square') {
+      // In a storm under easy sail only the foresail is left, to keep her before the wind.
+      const struck = rig.storm && rig.canvas === 'easy' && i !== square0;
+      const foot = shortened ? mix(sail.foot, sail.yard, 0.34) : sail.foot;
+      square({
+        ...sail,
+        foot,
+        x: topOf(at, sail.yard),
+        set: !rig.anchored && !struck,
+        salt: i * 5,
+        led: true,
+      });
+      if (topsail && (rig.canvas === 'press' || (topsail.when === 'plain' && !shortened)))
+        square({ ...topsail, x: topOf(at, topsail.yard), set: !rig.anchored, salt: i * 5 + 2, led: false });
+    } else {
+      const allLateen = square0 < 0;
+      const small = allLateen ? i === 1 : false;
+      const set = !rig.anchored && (rig.storm ? small : !(rig.canvas === 'easy' && i > 1 && allLateen));
+      const size = !allLateen || i > 0 ? 1 : { easy: 0.74, plain: 0.94, press: 1.06 }[rig.canvas];
+      lateen(mast, sail, set, size, i * 5);
+    }
+  }
+  if (sprit?.sail) {
+    const [x, y] = [mix(butt[0], nose[0], 0.62), mix(butt[1], nose[1], 0.62) - 0.35];
+    const set = !rig.anchored && !shortened;
+    square({ x, yard: y, foot: y - 3.1, above: 2, below: 2.2, set, salt: 31, led: false });
+  }
+
+  if (build.basket) {
+    const [x, y] = basketOf(mainmast);
     sheet(
       18,
-      18,
+      3,
       (u, v) => {
-        const head: Spot = [mix(low[0], peak[0], u), mix(low[1], peak[1], u), low[2]];
-        const clew: Spot = [-10.9, 6.3, 0.9 * lee];
-        const out =
-          lee * full * 0.75 * Math.sin(Math.PI * v) * Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.1));
-        return [mix(head[0], clew[0], v), mix(head[1], clew[1], v) - 0.1, mix(head[2], clew[2], v) + out];
+        const r = mix(0.42, 0.85, v);
+        return [x + Math.cos(u * 2 * Math.PI) * r, y + v, Math.sin(u * 2 * Math.PI) * r];
       },
-      cloth,
-      CLOTH,
-      (u, v) => [u * 12, v * 8],
+      build.wood,
+      STRAKES,
+      (u) => [u * 18, 0],
     );
-  else pole([low[0], low[1] - 0.25, low[2]], [peak[0] + 0.5, peak[1] - 1.2, peak[2]], 0.28, 0.1, CANVAS);
+    sheet(
+      12,
+      1,
+      (u, v) => [x + Math.cos(u * 2 * Math.PI) * 0.46 * v, y + 0.05, Math.sin(u * 2 * Math.PI) * 0.46 * v],
+      DECK,
+    );
+  }
 
   // A pennant, flying with the wind.
-  const away = ((from + 180) * Math.PI) / 180;
+  const away = (from + 180) * RAD;
   const flown = 0.3 + 0.7 * Math.min(1, rig.strength * 2);
   sheet(
     20,
     2,
     (u, v) => [
-      topOf(MAIN, 24) + Math.cos(away) * u * 4.5 * flown,
-      23.9 - 2.4 * u * (1 - flown) - (v - 0.5) * 0.55 * (1 - u * 0.8) + Math.sin(u * 9) * 0.12,
-      Math.sin(away) * u * 4.5 * flown + Math.sin(u * 8) * 0.22 * u,
+      topOf(mainmast.at, mainmast.top) + Math.cos(away) * u * 3.6 * flown,
+      mainmast.top - 0.1 - 2 * u * (1 - flown) - (v - 0.5) * 0.45 * (1 - u * 0.8) + Math.sin(u * 9) * 0.1,
+      Math.sin(away) * u * 3.6 * flown + Math.sin(u * 8) * 0.18 * u,
     ],
     [0.5, 0.06, 0.04],
   );
-
-  const person = ([x, y, z]: Spot, i: number): void => {
-    const clothes = CLOTHES[i % CLOTHES.length] as Shade;
-    for (const leg of [-0.11, 0.11])
-      pole([x, y, z + leg], [x, y + 0.75, z + leg * 0.8], 0.09, 0.11, CLOTHES[4] as Shade, 6);
-    pole([x, y + 0.7, z], [x, y + 1.05, z], 0.2, 0.19, clothes);
-    pole([x, y + 1.05, z], [x, y + 1.42, z], 0.19, 0.24, clothes);
-    for (const arm of [-1, 1])
-      pole([x, y + 1.38, z + arm * 0.26], [x + 0.18, y + 0.85, z + arm * 0.33], 0.075, 0.055, clothes, 6);
-    sheet(
-      10,
-      7,
-      (u, v) => [
-        x + 0.13 * Math.sin(v * Math.PI) * Math.cos(u * 2 * Math.PI),
-        y + 1.6 + 0.16 * Math.cos(v * Math.PI),
-        z + 0.13 * Math.sin(v * Math.PI) * Math.sin(u * 2 * Math.PI),
-      ],
-      (_, v) => (v < 0.4 ? (CLOTHES[(i * 3 + 1) % CLOTHES.length] as Shade) : SKIN),
-    );
-  };
-  for (const [i, post] of POSTS.slice(0, rig.people).entries()) person(post, i);
-  return { corners: new Float32Array(corners), triangles: new Uint32Array(triangles) };
 };
 
-/** Where people stand. The first is at the helm, and the second in the basket. */
-const POSTS: readonly Spot[] = [
-  [-5.2, 4, 0.4],
-  [0.1, 18.7, 0],
-  [-1.6, 1.6, 1.6],
-  [9, 4.2, -0.6],
-  [-1.2, 1.6, -2],
-  [4.9, 1.6, 2],
-  [-8.6, 4, -1.5],
-  [0.2, 1.6, 2.4],
-  [7.3, 4.2, 1.2],
-  [3.6, 1.6, -2.1],
-  [-9.6, 4, 1],
-  [5.5, 1.6, -0.9],
-  [-2.4, 1.6, -0.4],
-  [-4, 4, -1.8],
+const mainOf = ({ masts }: Build): Mast => masts.reduce((a, b) => (b.top > a.top ? b : a));
+const basketOf = ({ at, sail, top }: Mast): readonly [number, number] => {
+  const y = sail.kind === 'square' ? sail.yard + 1.2 : top - 1;
+  return [topOf(at, y), y];
+};
+
+const person = ([x, y, z]: Spot, i: number, { sheet, pole }: Workshop): void => {
+  const clothes = CLOTHES[i % CLOTHES.length] as Shade;
+  for (const leg of [-0.11, 0.11])
+    pole([x, y, z + leg], [x, y + 0.75, z + leg * 0.8], 0.09, 0.11, CLOTHES[4] as Shade, 6);
+  pole([x, y + 0.7, z], [x, y + 1.05, z], 0.2, 0.19, clothes);
+  pole([x, y + 1.05, z], [x, y + 1.42, z], 0.19, 0.24, clothes);
+  for (const arm of [-1, 1])
+    pole([x, y + 1.38, z + arm * 0.26], [x + 0.18, y + 0.85, z + arm * 0.33], 0.075, 0.055, clothes, 6);
+  sheet(
+    10,
+    7,
+    (u, v) => [
+      x + 0.13 * Math.sin(v * Math.PI) * Math.cos(u * 2 * Math.PI),
+      y + 1.6 + 0.16 * Math.cos(v * Math.PI),
+      z + 0.13 * Math.sin(v * Math.PI) * Math.sin(u * 2 * Math.PI),
+    ],
+    (_, v) => (v < 0.4 ? (CLOTHES[(i * 3 + 1) % CLOTHES.length] as Shade) : SKIN),
+  );
+};
+/** Where people stand: along the hull, and out to the side. The first is at the helm and the second keeps the lookout. */
+const POSTS: readonly (readonly [number, number])[] = [
+  [-0.56, 0.12],
+  [0.84, 0],
+  [-0.14, 0.45],
+  [0.72, -0.3],
+  [-0.1, -0.55],
+  [0.46, 0.55],
+  [-0.8, -0.4],
+  [0.04, 0.68],
+  [0.66, 0.4],
+  [0.3, -0.66],
+  [-0.88, 0.3],
+  [0.5, -0.4],
+  [-0.22, -0.12],
+  [-0.42, -0.5],
 ];
+
+export const boat = (rig: Rig): Mesh => {
+  const build = BUILDS[rig.ship];
+  const shop = workshop();
+  const main = mainOf(build);
+  buildHull(build, shop, rig);
+  stow(build, shop, rig, main.at);
+  buildRig(build, shop, rig);
+  for (const [i, [along, out]] of POSTS.slice(0, rig.people).entries()) {
+    const aloft = i === 1 && build.basket;
+    const [x, y] = basketOf(main);
+    const spot: Spot = aloft
+      ? [x - 0.28, y + 0.06, 0]
+      : [along * build.half, deckAt(build, along) + 0.08, out * halfBeam(build, along)];
+    person(spot, i, shop);
+  }
+  return shop.finished();
+};

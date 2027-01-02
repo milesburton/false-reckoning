@@ -325,8 +325,9 @@ const ashore = (view: Known, can: Can): string => {
       <p>Each day ashore brings aboard water and fresh food, the sick recover, and the boats chart a little more coast.</p>
       <p class="row">${button('Stay a day', { ask: 'rest' }, { className: 'main' })}${button('Throw out old water', { type: 'discard', good: 'water', amount: amountOf(view.stores, 'water') }, { disabled: !can({ type: 'discard', good: 'water', amount: 1 }) })}</p>
       ${hold}${supplies(view)}${leave}${condition(view)}${mending(can)}${people(view, can)}`;
-  const { name, about } = SHIPS[view.ship];
-  const fitting = view.called.length === 1 ? `<p><b>${name}.</b> ${about}.</p>${pastText(view.charts)}` : '';
+  const { name, kind, about } = SHIPS[view.ship];
+  const fitting =
+    view.called.length === 1 ? `<p><b>${name}.</b> ${kind}. ${about}.</p>${pastText(view.charts)}` : '';
   return `<h2>${escaped(PLACES[view.ashore as 'palos'].name)}</h2>${fitting}${hold}${supplies(view)}
     <p class="row">${button('Hire and buy as advised', { ask: 'stock' })}${button('Rest a day', { ask: 'rest' })}</p>${view.crew.length >= FEWEST ? leave : ''}${quay(view, can)}<h3>Stores</h3>${shop(view, can)}${condition(view)}${mending(can)}${people(view, can)}`;
 };

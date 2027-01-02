@@ -185,10 +185,11 @@ uniform float wind;
 uniform vec2 course; // east and south
 uniform float pace;
 uniform vec2 rise; // how far the ship has risen, and half her length
+uniform vec3 plan; // half her width, how round her bow is, and how wide her stern
 out vec4 colour;
 ${NEARER}
 float beam(float along) {
-  return along > 0.1 ? 3.5 * sqrt(max(0.0, 1.0 - pow((along - 0.1) / 0.9, 2.3))) : 3.5 * (1.0 - 0.3 * pow(clamp((-along - 0.2) / 0.8, 0.0, 1.0), 2.0));
+  return along > 0.1 ? plan.x * sqrt(max(0.0, 1.0 - pow((along - 0.1) / 0.9, plan.y))) : plan.x * (1.0 - (1.0 - plan.z) * pow(clamp((-along - 0.2) / 0.8, 0.0, 1.0), 2.0));
 }
 void main() {
   vec3 look = at - eye;
@@ -271,15 +272,15 @@ void main() {
   foam += breaking * smoothstep(0.55, 1.0, layers(moving * vec2(0.03, 0.05)) + 0.2 * breaking) * 0.22 * lace * smoothstep(3000.0, 200.0, far);
   // The ship's own wake: white at the bow, a spreading V, and a smooth track astern.
   if (pace > 0.0 && far < 1200.0) {
-    float back = 11.5 - ahead_;
+    float back = rise.y - ahead_;
     float side = abs(aside);
     if (back > 0.0) {
       float hull = beam(clamp(along, -1.0, 1.0));
       float edge = abs(along) < 1.0 ? hull : hull * (1.0 + 0.0 * back);
       float arm = 0.6 + back * 0.24;
       float v = smoothstep(0.9 + back * 0.035, 0.0, abs(side - arm - 1.2)) * exp(-back / 46.0);
-      float skirt = back < 23.0 ? smoothstep(1.5, 0.0, side - edge) * 0.75 : 0.0;
-      float trail = back > 21.0 ? smoothstep(3.1 + back * 0.03, 1.0, side) * exp(-(back - 21.0) / 70.0) : 0.0;
+      float skirt = back < rise.y * 2.0 ? smoothstep(1.5, 0.0, side - edge) * 0.75 : 0.0;
+      float trail = back > rise.y * 1.85 ? smoothstep(plan.x * 0.9 + back * 0.03, 1.0, side) * exp(-(back - rise.y * 1.85) / 70.0) : 0.0;
       foam += (v * 0.9 + skirt + trail * 0.85) * lace * 1.25 * pace;
     }
   }
@@ -420,7 +421,7 @@ void main() {
   vec3 sky = skylight();
   vec3 round = mix(vec3(0.07, 0.085, 0.085) + sky * 0.25, sky * 1.15 + 0.04, 0.5 + 0.5 * n.y) * (made == 3.0 ? 1.15 : 1.0);
   // Less sky reaches the waist between the raised ends.
-  float sunk = made != 3.0 && abs(aboard.z) < 3.3 && aboard.y > 1.3 && aboard.y < 3.6 ? 0.72 : 1.0;
+  float sunk = made != 3.0 && abs(aboard.z) < 3.3 && aboard.y > 0.8 && aboard.y < 3.4 ? 0.72 : 1.0;
   vec3 all = base * (sunlight() * lit * 0.85 + round * sunk);
   float wet = smoothstep(1.3, 0.2, at.y) * step(made, 1.5);
   all = mix(all, all * 0.55 + skyAt(reflect(look, n)) * 0.07, wet);

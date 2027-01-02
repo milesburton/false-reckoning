@@ -1,7 +1,8 @@
-/** Ships a backer might offer. Each gives something up. All figures are invented. */
+/** Ships a backer might offer. Each gives something up. All figures are invented, but each kind was real: see docs/.../reference/ships.md. */
 export const SHIPS = {
   plain: {
     name: 'A plain, sound ship',
+    kind: 'A caravel with square sails',
     about: 'Nothing special, and nothing wrong with her',
     hold: 11.5,
     pace: 1,
@@ -10,6 +11,7 @@ export const SHIPS = {
   },
   roomy: {
     name: 'A roomy ship',
+    kind: 'A small nao, round and high at the ends',
     about: 'Holds more, but sails a little slower',
     hold: 13.5,
     pace: 0.97,
@@ -18,6 +20,7 @@ export const SHIPS = {
   },
   quick: {
     name: 'A quick, narrow ship',
+    kind: 'A caravel with slanting lateen sails',
     about: 'Sails faster, but holds less',
     hold: 10.6,
     pace: 1.06,
@@ -26,6 +29,7 @@ export const SHIPS = {
   },
   old: {
     name: 'An old, cheap ship',
+    kind: 'A patched caravel with four masts',
     about: 'Nothing wrong with her yet, but she wears out far faster',
     hold: 11.5,
     pace: 1,

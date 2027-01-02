@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { SHIP_IDS } from '../src/content/ships.ts';
 import { RINGS, SPOKES } from '../src/sim/outlook.ts';
 import { angleBetween } from '../src/sim/sphere.ts';
-import { boat, type Rig, STRIDE } from '../src/view/boat.ts';
+import { boat, type Rig } from '../src/view/boat.ts';
+import { BUILDS } from '../src/view/builds.ts';
 import { bearingAt, settled, sightOf } from '../src/view/eye.ts';
 import { landTriangles } from '../src/view/sea.ts';
+import { STRIDE } from '../src/view/shape.ts';
 import { poseOn, rolled, seaAt, wavesFor } from '../src/view/waves.ts';
 
 const RIG: Rig = {
+  ship: 'plain',
   canvas: 'plain',
   wind: 130,
   strength: 0.5,
@@ -14,7 +18,70 @@ const RIG: Rig = {
   anchored: false,
   people: 11,
   sails: 90,
+  hull: 90,
+  cargo: 0.5,
 };
+
+const sizeOf = (rig: Rig) => {
+  const { corners } = boat(rig);
+  const reach = (axis: number, made?: number) => {
+    let [low, high] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    for (let i = 0; i < corners.length; i += STRIDE) {
+      if (made !== undefined && corners[i + 11] !== made) continue;
+      low = Math.min(low, corners[i + axis] as number);
+      high = Math.max(high, corners[i + axis] as number);
+    }
+    return { low, high };
+  };
+  return { corners, reach };
+};
+
+describe('the four ships', () => {
+  it('are each sound, however they are rigged and worn', () => {
+    for (const ship of SHIP_IDS)
+      for (const canvas of ['easy', 'plain', 'press'] as const)
+        for (const [storm, anchored, worn] of [
+          [false, false, 100],
+          [true, false, 50],
+          [false, true, 5],
+        ] as const) {
+          const { corners, triangles } = boat({
+            ...RIG,
+            ship,
+            canvas,
+            storm,
+            anchored,
+            sails: worn,
+            hull: worn,
+          });
+          expect(corners.every(Number.isFinite)).toBe(true);
+          expect(triangles.every((i) => i < corners.length / STRIDE)).toBe(true);
+        }
+  });
+  it('keep their decks inside their sides', () => {
+    for (const ship of SHIP_IDS) {
+      const { reach } = sizeOf({ ...RIG, ship });
+      // Planks of the deck are made of 2, and those of the hull of 1.
+      expect(reach(2, 2).high).toBeLessThan(reach(2, 1).high);
+      expect(reach(0, 2).high).toBeLessThan(reach(0, 1).high);
+    }
+  });
+  it('differ: the nao is the tallest, and the lateen caravel the lowest and narrowest', () => {
+    const tall = Object.fromEntries(
+      SHIP_IDS.map((ship) => [ship, sizeOf({ ...RIG, ship }).reach(1, 1).high]),
+    );
+    expect(Math.max(...Object.values(tall))).toBe(tall.roomy);
+    expect(Math.min(...SHIP_IDS.map((id) => BUILDS[id].beam))).toBe(BUILDS.quick.beam);
+    expect(BUILDS.quick.masts.every(({ sail }) => sail.kind === 'lateen')).toBe(true);
+    expect(BUILDS.old.masts).toHaveLength(4);
+  });
+  it('show damage, worn sails and a full hold', () => {
+    const parts = (change: Partial<Rig>) => boat({ ...RIG, ...change }).triangles.length;
+    expect(parts({ hull: 30 })).toBeGreaterThan(parts({ hull: 100 }));
+    expect(parts({ sails: 20 })).toBeGreaterThan(parts({ sails: 100 }));
+    expect(parts({ cargo: 1 })).toBeGreaterThan(parts({ cargo: 0 }));
+  });
+});
 
 describe('the ship', () => {
   it('is sound however she is rigged', () => {

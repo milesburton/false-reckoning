@@ -5,6 +5,7 @@ import sharpPicture from './assets/earth-sharp.webp';
 import heights from './assets/heights.bin?url';
 import { APP_NAME } from './config.ts';
 import type { Place } from './content/places.ts';
+import { SHIPS } from './content/ships.ts';
 import { createRelief } from './relief.ts';
 import { accountOf, type Countries, cameAshoreIn, worstError } from './sim/account.ts';
 import { type Atlas, chartsFrom, EMPTY, remember } from './sim/atlas.ts';
@@ -12,6 +13,7 @@ import { nextOrder } from './sim/captain.ts';
 import { attempt } from './sim/commands.ts';
 import { known, revealed } from './sim/known.ts';
 import { type Outlook, outlook } from './sim/outlook.ts';
+import { roomLeft } from './sim/ship.ts';
 import { landedOn } from './sim/shores.ts';
 import { courseTo, shift, turn } from './sim/sphere.ts';
 import type { Command, Voyage } from './sim/types.ts';
@@ -80,7 +82,7 @@ let nextSeed = freshSeed();
 const kept = (asked ? undefined : saves.loadAtlas()) ?? EMPTY;
 
 /** Where somebody stands to look at the ship, until they choose for themselves: behind her, to one side. */
-const ASTERN: Eye = { facing: 0, down: 5, away: 62 };
+const ASTERN: Eye = { facing: 0, down: 5, away: 54 };
 const page = {
   /** Looking from the ship and not at the chart. */
   aboard: !asked && saves.aboard(),
@@ -662,9 +664,12 @@ const drawSea = (seconds: number): void => {
     course: voyage.course,
     wind: view.wind,
     rig: {
+      ship: voyage.ship,
       canvas: voyage.canvas,
       people: voyage.crew.length,
       sails: voyage.sails,
+      hull: voyage.hull,
+      cargo: 1 - roomLeft(voyage) / SHIPS[voyage.ship].hold,
       anchored: voyage.ashore !== undefined,
     },
     land,

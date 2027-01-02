@@ -1,6 +1,7 @@
 import { type Outlook, RINGS, SPOKES } from '../sim/outlook.ts';
 import { angleBetween, turn } from '../sim/sphere.ts';
-import { boat, type Rig, STRIDE } from './boat.ts';
+import { boat, type Rig } from './boat.ts';
+import { BUILDS } from './builds.ts';
 import { type Eye, type Sight, sightOf } from './eye.ts';
 import { type Program, programOf } from './program.ts';
 import {
@@ -15,6 +16,7 @@ import {
   SHIP,
   SHIP_VERTEX,
 } from './sea-shaders.ts';
+import { STRIDE } from './shape.ts';
 import { type Pose, poseOn, rolled, wavesFor } from './waves.ts';
 
 /** All that the picture from the ship is made from. It holds no places, only directions. */
@@ -27,7 +29,7 @@ export interface Scene {
     readonly cloud?: number;
     readonly rain?: number;
   };
-  readonly rig: Pick<Rig, 'canvas' | 'people' | 'sails' | 'anchored'>;
+  readonly rig: Pick<Rig, 'ship' | 'canvas' | 'people' | 'sails' | 'hull' | 'cargo' | 'anchored'>;
   /** Nothing when no land is in sight, and `waiting` while its shape is on its way. */
   readonly land: Outlook | 'waiting' | undefined;
   readonly eye: Eye;
@@ -273,6 +275,8 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
       strength: Math.round(wind.strength * 8) / 8,
       storm: wind.kind === 'storm',
       sails: Math.round(rig.sails / 10) * 10,
+      hull: Math.round(rig.hull / 8) * 8,
+      cargo: Math.round(rig.cargo * 8) / 8,
     };
     const name = JSON.stringify(wanted);
     if (name === rigged) return;
@@ -366,6 +370,7 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
       };
       const moment = now;
       rerig(scene);
+      const build = BUILDS[rig.ship];
 
       const ratio = scene.ratio / ease ** 0.6;
       const [across, tall] = [
@@ -448,7 +453,8 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
       gl.uniform1f(water.at('wind'), moment.strength);
       gl.uniform2f(water.at('course'), Math.sin(moment.course * RAD), -Math.cos(moment.course * RAD));
       gl.uniform1f(water.at('pace'), moment.pace);
-      gl.uniform2f(water.at('rise'), moment.pose.rise, 11.4);
+      gl.uniform2f(water.at('rise'), moment.pose.rise, build.half * 1.04);
+      gl.uniform3f(water.at('plan'), build.beam, build.bluff, build.stern);
       gl.bindVertexArray(fan.made);
       gl.drawElements(gl.TRIANGLES, fan.count, gl.UNSIGNED_INT, 0);
 

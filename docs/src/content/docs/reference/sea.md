@@ -16,12 +16,12 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 | Colour of the land | NASA's satellite picture of today, one colour every 5 km |
 | Direction and size of the waves, set of the sails, flag | The day's recorded wind |
 | How much cloud there is, and rain | The day's recorded weather |
-| Sails set, their wear, the number of people on deck | The state of the ship |
+| Sails set, patches, new planks on the hull, casks and people on deck | The state of the ship |
 
 ## What is made up
 
-- **The ship.** No plans of an ordinary ship of the 1490s were used. She has the general look of one, with two square-rigged masts and a
-  slanting sail astern. All four kinds of ship look the same.
+- **Most of the ship.** No plans of an ordinary ship of the 1490s survive to copy. [The four ships](../ships/) says what is known and what
+  is guessed.
 - **Distance.** A beach is drawn about as far off as it is, but a coast 20 miles away at little more than half the distance. Drawn
   truly, most coasts would be a thin line.
 - **Height.** Land is 1.4 times as high as it should be, with trees and gullies added between the measurements.
@@ -45,6 +45,7 @@ from that, as they could from the saved game.
 - `src/view/sea.ts` draws it in WebGL2, without a 3D library. `src/view/sea-shaders.ts` holds the sky, sea, land and ship shaders.
 - The sea is a fan of rings round the eye, close together nearby. The Earth curves, so far coasts sink behind the horizon.
 - `src/view/waves.ts` adds seven waves together. The ship rides the same waves that are drawn.
-- `src/view/boat.ts` builds the ship, and builds her again when the sails, the wind or the crew change.
+- `src/view/boat.ts` builds the ship from the sizes in `src/view/builds.ts`, and builds her again when the sails, the wind, the crew,
+  the cargo or the damage change.
 - Slow machines get less detail, as with the Earth at the end. People who ask their computer for less movement get a still picture.
 - `node tools/fetch-relief.ts` makes the land files again. It downloads about 1 GB.
