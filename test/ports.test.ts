@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { Place } from '../src/content/places.ts';
 import { PORT_IDS, PORTS, portOf } from '../src/content/ports.ts';
 import { NO_CHARTS } from '../src/sim/atlas.ts';
+import { nextOrder } from '../src/sim/captain.ts';
 import { attempt } from '../src/sim/commands.ts';
 import { companyOf } from '../src/sim/company.ts';
 import { coldAt } from '../src/sim/crew.ts';
@@ -72,6 +74,27 @@ describe('setting out from Bristol', () => {
       false,
       true,
     ]);
+  });
+  it('goes by the charted coast, and looks a little further north', () => {
+    const sea = voyages[0]?.find((v) => !v.ashore && v.called.includes('kinsale')) as Voyage;
+    const coast = (lat: number, lon: number): Place[] => [0, 1, 2, 3, 4].map((i) => [lat + i / 10, lon]);
+    const order = (land: readonly Place[], lat: number) => {
+      const { card: _, sight: __, ...clear } = sea;
+      const reckoning = { ...sea.reckoning, at: [lat, -30] as const };
+      const view = known({ ...clear, reckoning, course: 90, charts: { ...NO_CHARTS, land } });
+      return nextOrder({
+        ...view,
+        company: [],
+        canvas: 'plain',
+        wind: { ...view.wind, kind: 'fair', from: 90 },
+      });
+    };
+    const both = [...coast(48.1, -60), ...coast(52.1, -55)];
+    // The shorter way is the northern edge of what is known, so she tries 55 degrees.
+    expect(order(both, 53.5)).toMatchObject({ course: 292.5, why: expect.stringMatching(/shortest/) });
+    expect(order(both, 57)).toMatchObject({ course: 247.5, why: expect.stringMatching(/shortest/) });
+    // Nothing is learnt from a coast too far south to be on this route.
+    expect(order(coast(25, -75), 51)).toMatchObject({ why: 'West, until there is land' });
   });
   it('measures the way from Ireland', () => {
     const at = known(voyages[0]?.find((v) => !v.ashore && v.reckoning.at[1] < -15) as Voyage);

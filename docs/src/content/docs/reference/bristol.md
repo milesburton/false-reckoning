@@ -29,8 +29,9 @@ The days are for a careful automatic captain. The last two rows are from 60 voya
 
 Money is counted in ducats in both ports, and prices, pay and ships are the same, so that voyages compare. That is a convenience, not history.
 
-Both ports share [one atlas](../atlas/). From Bristol it has not helped the automatic captain: over 250 runs of six voyages, the later ones got
-home no more often than the first.
+Both ports share [one atlas](../atlas/). From Bristol the automatic captain follows the latitude where the charted coast is the shortest
+sail, and looks a little further north if that was the edge of what is known. Headwinds are rarer there: 49% of days at 48° north, and 38%
+at 58°. Over 250 runs of six voyages, voyages four to six got home 71% of the time with the atlas, and 66% without it.
 
 ## How automatic voyages end
 

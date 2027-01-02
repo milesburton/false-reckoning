@@ -70,14 +70,12 @@ interface Route {
   readonly west?: number;
   readonly home?: number;
   readonly turnBack?: number;
-  /** Where to look on the charts for land and for a wind to the west: south, north, and how far out. */
-  readonly look: readonly [number, number, number];
-  /** The furthest south worth trying for a better wind. */
-  readonly least: number;
+  /** How far south and north to look on the charts for land. */
+  readonly look: readonly [number, number];
 }
 const ROUTES: Readonly<Record<PortId, Route>> = {
-  palos: { look: [8, 32, -24], least: 14 },
-  bristol: { west: 51, home: 50, turnBack: 36, look: [44, 60, -14], least: 47 },
+  palos: { look: [8, 32] },
+  bristol: { west: 51, home: 50, turnBack: 36, look: [46, 60] },
 };
 /** The same habits, put to use from whichever port she left. */
 const suited = (k: Known, habits: Habits): Habits => {
@@ -252,12 +250,11 @@ const promised = (k: Known): Place | undefined => {
     );
 };
 
+const SOUTHMOST = 14;
 /** The latitude where the charts show most wind to the west at this season, or a little beyond if it was the edge of what is known. */
 const trades = (k: Known): number | undefined => {
-  const { look, least } = ROUTES[portOf(k)];
-  const [south, north, out] = look;
   const met = windsNear(k.charts.winds, monthOf(k.leaves + k.day)).filter(
-    ({ at }) => at[0] > south && at[0] < north - 2 && at[1] < out,
+    ({ at }) => at[0] > 8 && at[0] < 30 && at[1] < -24,
   );
   const rows = Object.values(Object.groupBy(met, ({ at }) => String(at[0]))).flatMap((notes = []) => {
     const days = notes.reduce((sum, w) => sum + w.days, 0);
@@ -267,7 +264,31 @@ const trades = (k: Known): number | undefined => {
   const best = [...rows].sort((a, b) => b.west - a.west)[0];
   if (!best) return undefined;
   const edge = rows.every((row) => row.lat >= best.lat);
-  return Math.max(least, edge ? best.lat - CELL : best.lat);
+  return Math.max(SOUTHMOST, edge ? best.lat - CELL : best.lat);
+};
+
+/** Degrees of latitude taken together when looking along a charted coast. */
+const BAND = 2;
+const NORTHMOST = 57;
+/** The latitude at which the charted coast is the shortest sail from Ireland, or a little north if that was the edge of what is known. */
+const shortest = (k: Known): number | undefined => {
+  const [south, north] = ROUTES.bristol.look;
+  const coast = k.charts.land.filter(([lat, lon]) => lat > south && lat < north && lon < -40);
+  const rows = Object.values(Object.groupBy(coast, ([lat]) => String(Math.floor(lat / BAND)))).flatMap(
+    (land = []) => {
+      const east = land.map(([, lon]) => lon).sort((a, b) => b - a);
+      // The nearest quarter, and not the nearest place, which is often the worst mistake on the chart.
+      const lon = east[Math.floor(east.length / 4)];
+      const lat = (Math.floor((land[0] as Place)[0] / BAND) + 0.5) * BAND;
+      return lon === undefined || land.length < 4
+        ? []
+        : [{ lat, miles: milesBetween(PLACES.kinsale.at, [lat, lon]) }];
+    },
+  );
+  const best = [...rows].sort((a, b) => a.miles - b.miles)[0];
+  if (!best) return undefined;
+  const edge = rows.every((row) => row.lat <= best.lat);
+  return Math.min(NORTHMOST, edge ? best.lat + BAND : best.lat);
 };
 
 const headFor = (
@@ -296,13 +317,13 @@ const headFor = (
       course: courseTo(at, PLACES[lastCall(k)].at),
       why: `To ${PORTS[portOf(k)].beyond} for water and fresh food`,
     };
-  // Go where the wind helps most, by the charts, and only guess without them.
-  const learnt = trades(k);
+  // Go by the charts where there are any: for the best wind in the south, and the shortest way in the north.
+  const learnt = northern ? shortest(k) : trades(k);
   const west = learnt ?? habits.west;
   if (northern)
     return {
       course: at[0] > west + 1 ? 255 : at[0] < west - 1 ? 285 : 270,
-      why: learnt ? 'West, where our charts show the best wind' : 'West, until there is land',
+      why: learnt ? 'West, where our charts show the shortest way' : 'West, until there is land',
     };
   return at[0] > west + 1
     ? { course: 225, why: 'South-west, to where the wind blows from behind' }
