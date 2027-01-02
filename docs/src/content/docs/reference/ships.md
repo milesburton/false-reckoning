@@ -37,7 +37,10 @@ needing a source.
 - Heights of decks and masts, the cut of the sails, the lookout's basket, and how yards swing.
 - Colours. No source was found for paint, so there is none: only wood, tar and canvas.
 - What an old ship looked like. The grey wood, drooping ends and sewn patches are there to tell her apart.
-- That a lateen ship was the quickest. In the rules every ship sails the same way to the wind, and only speed, room and wear differ.
+- That the lateen ship was the quickest, and lies closest to the wind. In the game that comes from her long, narrow hull and not from
+  her sails. It is often said that lateen sails point closer to the wind, but
+  [Wikipedia](https://en.wikipedia.org/wiki/Lateen) calls that "a widespread misconception": a study of the two rigs found
+  "their performance was actually very similar", with as much depending on the hull.
 
 ## What changes during a voyage
 

@@ -52,11 +52,13 @@ The atlas is saved in your browser, apart from the voyage. **New voyage**, then 
 - **The season.** You may leave on any day from March to October. The winds follow the calendar.
 - **The ship.** One of four, each giving something up. The figures are invented.
 
-| Ship | Hold | Speed | Wear | Purse |
-| --- | --- | --- | --- | --- |
-| Plain and sound | 11.5 tonnes | 100% | 100% | 410 ducats |
-| Roomy | 13.5 tonnes | 97% | 100% | 430 ducats |
-| Quick and narrow | 10.6 tonnes | 106% | 100% | 405 ducats |
-| Old and cheap | 11.5 tonnes | 100% | 170% | 415 ducats |
+| Ship | Hold | Speed in a good wind | Closest to the wind | Wear | Purse |
+| --- | --- | --- | --- | --- | --- |
+| Plain and sound | 11.5 tonnes | 5.6 knots | 52° | 100% | 420 ducats |
+| Roomy | 14.2 tonnes | 5.4 knots | 57° | 100% | 450 ducats |
+| Quick and narrow | 10.4 tonnes | 5.8 knots | 48° | 100% | 400 ducats |
+| Old and cheap | 11.5 tonnes | 5.6 knots | 52° | 170% | 415 ducats |
+
+A good wind here is 7 metres a second, a little behind the beam. [Sailing](../voyage/#sailing) says how speed is worked out.
 
 The calendar never names a year. Every voyage is some spring, summer or autumn in the 1490s.

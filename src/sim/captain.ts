@@ -9,12 +9,13 @@ import type { Known } from './known.ts';
 import { isLand, isNew } from './land.ts';
 import { averageTrust, shareAgainst } from './mood.ts';
 import { willNotSteer } from './mutiny.ts';
+import { driveIn } from './sailing.ts';
 import { roomLeft } from './ship.ts';
 import { along, angleBetween, courseTo, milesBetween, shift } from './sphere.ts';
 import { amountOf, goodUntil, isFood, isWater, servings, wholeUnits } from './stores.ts';
 import { foesOf, friendsOf } from './ties.ts';
 import type { Command, Tale } from './types.ts';
-import { drive, monthOf } from './winds.ts';
+import { monthOf } from './winds.ts';
 
 /** What sort of captain this is. Tests use a careless one to check that care matters. */
 export interface Habits {
@@ -193,8 +194,9 @@ export const bestCourse = (k: Known, wanted: number, closing = false): number =>
       const [north, east] = along(course, miles);
       return charted(shift(k.reckoning.at, north, east));
     });
+  const drive = driveIn(k.ship, k.wind);
   const gain = (course: number) =>
-    Math.cos((angleBetween(course, wanted) * Math.PI) / 180) * drive(course, k.wind) +
+    Math.cos((angleBetween(course, wanted) * Math.PI) / 180) * drive(course) +
     (course === k.course ? 0.06 : 0);
   const all = [wanted, k.course, ...Array.from({ length: 16 }, (_, i) => i * 22.5)].filter(
     (course) => !willNotSteer(k, course),

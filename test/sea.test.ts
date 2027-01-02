@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHIP_IDS } from '../src/content/ships.ts';
+import { SHIP_IDS, SHIPS } from '../src/content/ships.ts';
 import { RINGS, SPOKES } from '../src/sim/outlook.ts';
 import { angleBetween } from '../src/sim/sphere.ts';
 import { boat, type Rig } from '../src/view/boat.ts';
@@ -171,6 +171,16 @@ describe('how she floats', () => {
     expect(Math.max(...rolls)).toBe(hulls.roomy?.roll);
     expect(Math.min(...rolls)).toBeGreaterThan(3);
     expect(Math.max(...rolls)).toBeLessThan(10);
+  });
+  it('is the same hull that the rules sail', () => {
+    for (const ship of SHIP_IDS) {
+      const { long, wide, deep, canvas } = hulls[ship] as ReturnType<typeof hullOf>;
+      const rules = SHIPS[ship];
+      expect([long, wide, deep]).toEqual(
+        [rules.long, rules.wide, rules.deep].map((n) => expect.closeTo(n, 0)),
+      );
+      expect(canvas / rules.sail).toBeCloseTo(1, 1);
+    }
   });
   it('steadies her with a full hold', () => {
     expect(hullOf(BUILDS.plain, 1).stiff).toBeGreaterThan(hullOf(BUILDS.plain, 0).stiff);

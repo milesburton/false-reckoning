@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { PLACES } from '../src/content/places.ts';
-import { SHIPS } from '../src/content/ships.ts';
+import { SHIP_IDS, SHIPS } from '../src/content/ships.ts';
 import { CARELESS, captainWith } from '../src/sim/captain.ts';
 import { attempt } from '../src/sim/commands.ts';
 import { known, revealed } from '../src/sim/known.ts';
 import { isHome, isLand, isNew } from '../src/sim/land.ts';
 import { certain, doubt, reckon, takeSight } from '../src/sim/reckoning.ts';
+import { driveIn, speedFor } from '../src/sim/sailing.ts';
 import { deserialise, serialise } from '../src/sim/save.ts';
 import { courseTo, milesBetween, offset, shift, turn } from '../src/sim/sphere.ts';
 import { weight } from '../src/sim/stores.ts';
 import type { Command, Voyage } from '../src/sim/types.ts';
 import { advanceDay, type Captain, commandShip, createVoyage, playDay } from '../src/sim/voyage.ts';
-import { climateAt, drive, windAt } from '../src/sim/winds.ts';
+import { climateAt, windAt } from '../src/sim/winds.ts';
 
 const must = (voyage: Voyage, command: Command): Voyage => {
   const outcome = attempt(voyage, command);
@@ -93,11 +94,46 @@ describe('wind', () => {
   });
   it('will not let a ship sail into it', () => {
     const wind = { from: 60, strength: 0.6, metres: 6, kind: 'fair' } as const;
-    expect(drive(60, wind)).toBeLessThan(0.1);
-    expect(drive(200, wind)).toBeGreaterThan(0.8);
+    const drive = driveIn('plain', wind);
+    expect(drive(60)).toBeLessThan(0.1);
+    expect(drive(200)).toBeGreaterThan(0.8);
   });
   it('is the same every time', () => {
     expect(windAt({ seed: 5 }, 9, [30, -30])).toEqual(windAt({ seed: 5 }, 9, [30, -30]));
+  });
+});
+
+describe('sailing', () => {
+  const blow = (metres: number, kind: 'fair' | 'storm' = 'fair') => ({
+    from: 0,
+    strength: 0.5,
+    metres,
+    kind,
+  });
+  const knots = (...of: Parameters<typeof speedFor>) => speedFor(...of) * 1.944;
+  it('goes faster in more wind, but never far past what her length allows', () => {
+    const speeds = [2, 4, 7, 10, 13].map((metres) => knots('plain', 'plain', 120, blow(metres)));
+    expect(speeds).toEqual([...speeds].sort((a, b) => a - b));
+    expect(speeds[2]).toBeGreaterThan(4);
+    expect(knots('plain', 'press', 120, blow(13))).toBeLessThan(2.43 * Math.sqrt(SHIPS.plain.long));
+  });
+  it('is best with the wind on the side or a little behind, not straight astern', () => {
+    expect(knots('plain', 'plain', 110, blow(7))).toBeGreaterThan(knots('plain', 'plain', 180, blow(7)));
+    expect(knots('plain', 'plain', 110, blow(7))).toBeGreaterThan(knots('plain', 'plain', 60, blow(7)));
+  });
+  it('answers to more sail', () => {
+    const [easy, plain, press] = (['easy', 'plain', 'press'] as const).map((canvas) =>
+      speedFor('old', canvas, 120, blow(6)),
+    ) as [number, number, number];
+    expect(easy).toBeLessThan(plain);
+    expect(plain).toBeLessThan(press);
+  });
+  it('differs by hull: the narrow ship is quickest and lies closest to the wind', () => {
+    const at = (course: number) =>
+      SHIP_IDS.reduce((a, b) =>
+        speedFor(b, 'plain', course, blow(7)) > speedFor(a, 'plain', course, blow(7)) ? b : a,
+      );
+    expect([50, 90, 120].map(at)).toEqual(['quick', 'quick', 'quick']);
   });
 });
 

@@ -29,7 +29,7 @@ fifth one from 1960 to 2020, and it is not told until the voyage ends. It is mod
 ERA5 is a reanalysis. A weather model is run again over the past and held to what ships, buoys, balloons and satellites measured, so
 it has a figure for every place, even where nobody was looking. Before satellites, far out at sea, more of it is the model's.
 
-- **Wind** is the average of the day. Ten metres a second is as much as she can use.
+- **Wind** is the average of the day.
 - **A storm** is any day the wind reached 14 metres a second, the start of force 7. Real storms last, grow and move, so one may go
   on for days.
 - **A long swell** warns of wind over 16 metres a second within about 550 miles, and says which way it lies.
@@ -42,7 +42,21 @@ meets the last year of weather again.
 Voyages saved before this was added have no year. They still sail by monthly averages from NOAA with made-up days, and so does a new
 voyage if its weather cannot be downloaded.
 
-She cannot sail within 50 degrees of the wind.
+## Sailing
+
+Her speed is the one at which the push of the wind on her sails equals the drag of the water on her hull.
+
+- **The push** grows with the area of sail and the square of the wind she feels. Going fast turns that wind towards the bow, so running
+  straight before it is slower than having it on the side.
+- **The drag** grows with the hull under water and the square of her speed. It climbs steeply near the speed of a wave as long as she is,
+  which is why [a longer ship can go faster](https://en.wikipedia.org/wiki/Hull_speed).
+- **The crew** take in sail above 9 metres a second, so more wind than that gains little. In a storm almost all of it comes in.
+- Worn sails and too few hands slow her in proportion.
+
+Each ship has a nearest angle to the wind, from 48 to 57 degrees, shown in red on the compass. Any closer and she makes almost nothing.
+
+The laws are real. How hard these sails pull, how rough these hulls are and those angles are estimates, set so that she makes between 4 and
+7 knots in an ordinary wind. She does not slip sideways, as a real ship would.
 
 ## Stores and health
 

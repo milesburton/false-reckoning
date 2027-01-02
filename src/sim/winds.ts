@@ -2,7 +2,7 @@ import type { Place } from '../content/places.ts';
 import records from '../content/winds.json' with { type: 'json' };
 import { clamp, hash, noise, smoothstep } from './random.ts';
 import { SALT } from './salts.ts';
-import { angleBetween, turn } from './sphere.ts';
+import { turn } from './sphere.ts';
 import { STORM, weatherAt } from './weather.ts';
 
 export interface Wind {
@@ -110,11 +110,4 @@ export const currentAt = ([lat, lon]: Place): readonly [number, number] => {
   const stream = smoothstep(31, 36, lat) * (1 - smoothstep(43, 47, lat)) * (1 - smoothstep(-50, -35, lon));
   const african = smoothstep(20, 24, lat) * (1 - smoothstep(38, 42, lat)) * smoothstep(-24, -16, lon);
   return [stream * 4 - african * 6, stream * 16 - trades * 9];
-};
-
-/** How well a ship sails at an angle to the wind: 0 is straight into it. */
-export const drive = (course: number, wind: Wind): number => {
-  const angle = angleBetween(course, wind.from);
-  if (angle < 50) return 0.08;
-  return 0.35 + 0.65 * smoothstep(50, 110, angle) - 0.12 * smoothstep(150, 180, angle);
 };

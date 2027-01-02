@@ -1,27 +1,24 @@
 import { SHIPS } from '../content/ships.ts';
 import { clamp } from './random.ts';
+import { speedFor } from './sailing.ts';
 import { weight } from './stores.ts';
-import type { Canvas, Voyage } from './types.ts';
-import { drive, type Wind } from './winds.ts';
+import type { Voyage } from './types.ts';
+import type { Wind } from './winds.ts';
 
 /** People needed to sail her at her best, and at all. */
 export const HANDS = 8;
 export const FEWEST = 5;
 export const BERTHS = 14;
-const PACE = 175;
-const SPREAD: Readonly<Record<Canvas, number>> = { easy: 0.72, plain: 1, press: 1.14 };
+/** Sea miles in a day for each metre a second. */
+const DAILY = 86_400 / 1852;
 
 export const roomLeft = (voyage: Pick<Voyage, 'stores' | 'ship'>): number =>
   SHIPS[voyage.ship].hold - weight(voyage.stores);
 
 type Rig = Pick<Voyage, 'canvas' | 'sails' | 'crew' | 'ship'>;
 export const milesFor = ({ canvas, sails, crew, ship }: Rig, course: number, wind: Wind): number =>
-  PACE *
-  SHIPS[ship].pace *
-  wind.strength ** 0.75 *
-  (wind.kind === 'storm' ? 0.6 : 1) *
-  drive(course, wind) *
-  SPREAD[canvas] *
+  DAILY *
+  speedFor(ship, canvas, course, wind) *
   (0.45 + 0.55 * (sails / 100)) *
   clamp(crew.length / HANDS, 0.25, 1);
 

@@ -109,7 +109,7 @@ const compass = (view: Known): string => {
       .join(' ');
   const lands = (view.sight?.bearings ?? []).map((bearing) => arm(bearing, 40, 46, 'coast')).join('');
   return `<svg class="compass" viewBox="-60 -60 120 120" role="img" aria-label="Steering ${pointOf(view.course)}. ${windText(view.wind)}">
-    <circle r="46"/><path class="against" d="M0 0L${edge(-50)}A44 44 0 0 1 ${edge(50)}Z"/>${lands}
+    <circle r="46"/><path class="against" d="M0 0L${edge(-SHIPS[view.ship].near)}A44 44 0 0 1 ${edge(SHIPS[view.ship].near)}Z"/>${lands}
     ${['N', 'E', 'S', 'W'].map((p, i) => `<text x="${[0, 53, 0, -53][i]}" y="${[-50, 4, 58, 4][i]}">${p}</text>`).join('')}
     ${arm(view.wind.from, 44, 20, 'wind')}${arm(view.course, 0, 38, 'course')}</svg>`;
 };
@@ -253,7 +253,7 @@ const mending = (can: Can): string => {
 
 const atSea = (view: Known, can: Can): string => {
   const miles = round(milesFor(view, view.course, view.wind), 5);
-  const against = angleBetween(view.course, view.wind.from) < 50;
+  const against = angleBetween(view.course, view.wind.from) < SHIPS[view.ship].near;
   const { sight } = view;
   const land = sight
     ? `<div class="news"><p>${sight.town ? `${escaped(PLACES[sight.town].name)} is close by.` : { home: 'This is the coast of home.', old: 'A coast we know. No harbour here.', new: 'Land, on no chart aboard.' }[sight.shore]}</p>${
