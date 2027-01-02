@@ -204,3 +204,36 @@ test('the view from the ship: look round, steer by it, and go back to the chart'
   await expect(page.getByRole('button', { name: 'See from the ship' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('the weather is credited, and its year is told only at the end', async ({ page }) => {
+  await open(page, `/?seed=${HOME}&pace=40`);
+  await expect(page.locator('#card')).toContainText('Copernicus Climate Change Service');
+  await press(page, 'Watch an automatic captain');
+  await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(3);
+  await expect(page.locator('body')).not.toContainText('were real');
+  await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
+  await expect(page.locator('#panel')).toContainText(/worked out for (19|20)\d\d/);
+  await expect(page.locator('#panel')).toContainText(
+    'Neither the European Commission nor ECMWF is responsible',
+  );
+});
+
+test('a new voyage sails without the weather, and a saved one waits for it', async ({ page }) => {
+  await open(page, '/?pace=20');
+  await press(page, 'Watch an automatic captain');
+  await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(2);
+  await press(page, 'Pause');
+  const before = await day(page);
+  const weather = /\/\d{4}[^/]*\.bin/;
+  await page.route(weather, (route) => route.abort());
+  await page.reload();
+  await expect(page.locator('#panel')).toContainText('Your voyage is safe');
+  await page.unroute(weather);
+  await press(page, 'Try again');
+  await page.waitForSelector('body[data-ready]');
+  expect(await day(page)).toBe(before);
+  await page.route(weather, (route) => route.abort());
+  await open(page, '/?seed=5&pace=20');
+  await press(page, 'Watch an automatic captain');
+  await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(2);
+});

@@ -40,4 +40,5 @@ export const SALT = {
   compare: 38,
   reward: 39,
   stick: 40,
+  year: 41,
 } as const;

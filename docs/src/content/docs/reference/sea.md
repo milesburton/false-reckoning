@@ -14,7 +14,8 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 | --- | --- |
 | Shape of the land | NOAA's measured heights, one every 460 m |
 | Colour of the land | NASA's satellite picture of today, one colour every 5 km |
-| Direction and size of the waves, set of the sails, flag | The day's wind in the game |
+| Direction and size of the waves, set of the sails, flag | The day's recorded wind |
+| How much cloud there is, and rain | The day's recorded weather |
 | Sails set, their wear, the number of people on deck | The state of the ship |
 
 ## What is made up
@@ -26,7 +27,7 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 - **Height.** Land is 1.4 times as high as it should be, with trees and gullies added between the measurements.
 - **Light.** The sun moves slowly between morning and evening and never sets. A day in the game lasts three seconds, and a real
   sunrise every three seconds could not be watched. It does not show the time, the season or how far north you are.
-- **Clouds, rain and small waves.**
+- **The shapes of clouds, and small waves.**
 - **Where she floats.** The game's own land is made of squares six miles across, so the view moves her a few miles off a beach,
   or in to an anchorage.
 

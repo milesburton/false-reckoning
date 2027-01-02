@@ -142,6 +142,9 @@ small {
   font-size: 0.84rem;
   color: #6b4d38;
 }
+small a {
+  color: inherit;
+}
 button {
   min-width: 34px;
   min-height: 34px;

@@ -21,6 +21,7 @@ export default defineConfig({
   test: {
     // Hundreds of whole voyages are slow when measuring coverage.
     testTimeout: 60_000,
+    setupFiles: ['tools/weather.ts'],
     include: ['test/**/*.test.ts'],
     coverage: {
       include: ['src/sim/**', 'src/view/globe.ts', 'src/view/mesh.ts', 'src/ui/panels.ts', 'src/storage.ts'],

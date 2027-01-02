@@ -11,7 +11,9 @@ drawn on a 2D canvas (`src/view/globe.ts`); the view from the ship and the Earth
 - Look at screenshots after changing anything visible (`node tools/shots.ts`).
 - Every historical claim needs a source, checked and recorded. Never write history from memory.
 - People already lived in America: say "reached", never "discovered". Taking people is never something the player can do.
-- CC0, public domain or credited NASA data only, recorded in `docs/.../reference/credits.md`.
+- CC0, public domain, or free-with-credit data only. Record it in `docs/.../reference/credits.md` with its exact notice, and show the
+  notice in the game if the licence asks for it (`WEATHER_CREDIT` in `src/ui/panels.ts`).
+- The year of the weather is a secret until the voyage ends. Fetch whole years, never pieces by place.
 - No sound.
 - Public repository, live at https://milesburton.com/false-reckoning/. Every push to `main` deploys once CI passes.
   Keep homelab details out of it.

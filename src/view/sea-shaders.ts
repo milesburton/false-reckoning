@@ -433,6 +433,7 @@ out vec4 colour;
 void main() { colour = vec4(1.0); }`;
 
 export const RAIN = `${COMMON}
+uniform float wet;
 in vec3 way;
 out vec4 colour;
 void main() {
@@ -444,6 +445,6 @@ void main() {
     float drop_ = fract(at.y + chance(vec2(column, float(i) * 7.0)) * 9.0);
     sum += smoothstep(0.9, 1.0, drop_) * step(0.55, chance(vec2(column, floor(at.y) + 3.0))) * smoothstep(0.5, 0.1, abs(fract(at.x * 6.0) - 0.5));
   }
-  float thick = clamp(sum, 0.0, 1.0) * 0.16 * gloom;
+  float thick = clamp(sum, 0.0, 1.0) * 0.16 * wet;
   colour = vec4(vec3(0.6, 0.66, 0.72) * thick, thick);
 }`;

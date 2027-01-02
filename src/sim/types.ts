@@ -77,6 +77,8 @@ export interface Sight {
 
 export interface Voyage {
   readonly seed: number;
+  /** The real year whose weather she meets. Older voyages have none, and sail by monthly averages. */
+  readonly year?: number;
   readonly day: number;
   /** The date of day 0, in days from 1 January. */
   readonly leaves: number;

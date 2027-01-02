@@ -2,6 +2,7 @@ import type { Place } from '../content/places.ts';
 import { hash } from './random.ts';
 import { SALT } from './salts.ts';
 import { along, offset, shift } from './sphere.ts';
+import type { Wind } from './winds.ts';
 
 /** Where the pilot believes the ship is, and what has gone into the guess since it was last sure. */
 export interface Reckoning {
@@ -64,8 +65,14 @@ export const reckon = (
   };
 };
 
-export const clearNight = (seed: number, day: number, stormy: boolean, pilot: boolean): boolean =>
-  !stormy && hash(seed, day, SALT.sky) < (pilot ? 0.55 : 0.2);
+/** How much of the sky must be clear for a sight. A pilot can do with less. */
+const GAP = { pilot: 0.5, others: 0.78 };
+export const clearNight = (seed: number, day: number, wind: Wind, pilot: boolean): boolean => {
+  if (wind.kind === 'storm') return false;
+  const roll = hash(seed, day, SALT.sky);
+  if (wind.cloud === undefined) return roll < (pilot ? 0.55 : 0.2);
+  return 1 - wind.cloud + (roll - 0.5) * 0.4 > (pilot ? GAP.pilot : GAP.others);
+};
 
 /** A sight of the stars puts right how far north she is. It says nothing of how far west. */
 export const takeSight = (

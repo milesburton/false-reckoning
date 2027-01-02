@@ -18,6 +18,7 @@ import { along, milesBetween, offset, shift } from './sphere.ts';
 import { addStores, goodUntil, isFood, isWater, isWine, serve, spoil } from './stores.ts';
 import { friendsOf, mingle, oldTies } from './ties.ts';
 import type { Cause, Command, Sailor, Sight, Voyage } from './types.ts';
+import { weatherAt, yearFor } from './weather.ts';
 import { currentAt, monthOf, type Wind, windAt } from './winds.ts';
 
 /** She may leave at any time from March to October. */
@@ -27,6 +28,7 @@ export const createVoyage = (seed: number, auto = false, charts: Charts = NO_CHA
   const ship = SHIP_IDS[Math.floor(hash(seed, SALT.ship) * SHIP_IDS.length)] ?? 'plain';
   return {
     seed,
+    year: yearFor(seed),
     day: 0,
     leaves: EARLIEST + Math.floor(hash(seed, SALT.season) * (LATEST - EARLIEST + 1)),
     ship,
@@ -154,14 +156,12 @@ const noteOf = ({ reckoning, leaves, day }: Voyage, { from, strength }: Wind): V
 
 const sailOn = (voyage: Voyage): Voyage => {
   const { seed, day, course } = voyage;
-  const wind = windAt(seed, voyage.leaves + day, voyage.truth);
+  const wind = windAt(voyage, voyage.leaves + day, voyage.truth);
   const run = runOf(voyage, wind);
   const damage = wear(voyage, wind);
   const guessed = reckon(voyage.reckoning, seed, day, course, run.miles);
   const pilot = hasSkill(voyage, 'pilot');
-  const starlit = clearNight(seed, day, wind.kind === 'storm', pilot)
-    ? takeSight(guessed, run.at, seed, day, pilot)
-    : guessed;
+  const starlit = clearNight(seed, day, wind, pilot) ? takeSight(guessed, run.at, seed, day, pilot) : guessed;
   const sure = run.sight && run.sight.shore !== 'new';
   const { sight: _, ...rest } = voyage;
   const moved: Voyage = {
@@ -189,7 +189,8 @@ const sailOn = (voyage: Voyage): Voyage => {
 
 const storm = (voyage: Voyage): Voyage => {
   const roll = (n: number) => hash(voyage.seed, voyage.day, n, SALT.overboard);
-  const told = withLog(stir(voyage, 0, 5), 'A storm');
+  const yesterday = voyage.log.some((e) => e.day === voyage.day - 1 && /^(A|The) storm/.test(e.text));
+  const told = withLog(stir(voyage, 0, 5), yesterday ? 'The storm goes on' : 'A storm');
   const risk = { easy: 0.05, plain: 0.14, press: 0.28 }[voyage.canvas];
   const victim = roll(1) < risk ? voyage.crew[Math.floor(roll(2) * voyage.crew.length)] : undefined;
   return victim
@@ -218,8 +219,14 @@ const gather = (voyage: Voyage): Voyage => {
   return voyage.wronged ? watered : add(watered, 'fresh-food', FOOD_ASHORE, 0.06);
 };
 
+/** Millimetres in a day worth spreading a sail for. */
+const DOWNPOUR = 4;
+const isWet = ({ seed, year, day, leaves, truth }: Voyage): boolean =>
+  year === undefined
+    ? hash(seed, day, SALT.rain) < 0.1
+    : weatherAt(year, leaves + day, truth).rain >= DOWNPOUR;
 const rain = (voyage: Voyage): Voyage =>
-  !voyage.ashore && hash(voyage.seed, voyage.day, SALT.rain) < 0.1 && roomLeft(voyage) > 0.5
+  !voyage.ashore && isWet(voyage) && roomLeft(voyage) > 0.5
     ? withLog(
         { ...voyage, stores: addStores(voyage.stores, { good: 'water', amount: 2, day: voyage.day }) },
         'Caught rain in the sails',

@@ -73,6 +73,15 @@ export const windText = ({ from, strength, kind }: Wind): string =>
       ? 'Almost no wind'
       : `${strength < 0.35 ? 'Light' : strength < 0.65 ? 'Steady' : 'Strong'} wind from the ${pointOf(from)}`;
 
+/** The rest of what the weather shows, and what it warns of. */
+const skyText = ({ wind, swell }: Known): string =>
+  [
+    (wind.rain ?? 0) >= 12 ? 'Heavy rain. ' : (wind.rain ?? 0) >= 3 ? 'Showers. ' : '',
+    swell === undefined
+      ? ''
+      : `<b>A long swell from the ${pointOf(swell)}</b>: there is heavy weather that way. `,
+  ].join('');
+
 /** Where the pilot thinks she is, and how unsure that is. */
 export const placeText = (view: Known): string => {
   if (view.ashore && view.ashore !== 'new') return PLACES[view.ashore].name;
@@ -263,7 +272,7 @@ const atSea = (view: Known, can: Can): string => {
     : '';
   return `${land}<h2>Course: ${pointOf(view.course)}</h2>
     <div class="helm">${button('◀', { type: 'steer', course: turn(view.course - 22.5) }, { name: 'Turn left' })}${compass(view)}${button('▶', { type: 'steer', course: turn(view.course + 22.5) }, { name: 'Turn right' })}</div>
-    <p>${windText(view.wind)}. ${view.barred ? 'Land bars this course.' : against ? 'She cannot sail into it: steer out of the red.' : `About ${miles} miles today.`}</p>
+    <p>${windText(view.wind)}. ${skyText(view)}${view.barred ? 'Land bars this course.' : against ? 'She cannot sail into it: steer out of the red.' : `About ${miles} miles today.`}</p>
     <p><small>Click the globe or the sea to steer that way, drag to look round, and scroll or pinch to zoom.<span class="keys"> The left and right arrow keys steer too. Shift and an arrow looks round.</span></small></p>
     <h3>Sail</h3><p class="row">${choice<Canvas>(
       [
@@ -363,7 +372,10 @@ export const cardText = (view: Known): string => {
 export const resultText = (news: string): string =>
   `<p class="result">${escaped(news)}.</p><p class="row">${button('Carry on', { ask: 'carry-on' }, { className: 'main' })}</p>`;
 
-export const welcome = (charts: Charts): string => `<h2>It is the 1490s</h2>
+/** The notice that the licence of the weather records asks for. */
+export const WEATHER_CREDIT = `<p><small>Weather: ERA5. Contains modified Copernicus Climate Change Service information 2027. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains. <a href="docs/reference/credits/">All credits</a>.</small></p>`;
+
+export const welcome = (charts: Charts, fetching = false): string => `<h2>It is the 1490s</h2>
   <p>Some say there is land across the western ocean. Find it, then get home to tell of it.</p>
   <ul><li>The chart shows where you <b>think</b> you are. The blue smudge is how wrong that may be.</li>
   <li>The stars tell you how far north you are. Nothing tells you how far west.</li>
@@ -371,7 +383,7 @@ export const welcome = (charts: Charts): string => `<h2>It is the 1490s</h2>
   <li>Bring your chart home and the next captain has it, mistakes and all. If you are lost, so is the chart.</li>
   <li>Distance frightens your crew. Each day you choose what to tell them: a small lie calms them, and a big one gets noticed.</li></ul>
   ${pastText(charts)}
-  <p class="row">${button('I will be captain', { ask: 'captain' }, { className: 'main' })}${button('Watch an automatic captain', { ask: 'watch' })}</p>`;
+  <p class="row">${button('I will be captain', { ask: 'captain' }, { className: 'main', disabled: fetching })}${button('Watch an automatic captain', { ask: 'watch' }, { disabled: fetching })}</p>${fetching ? '<p role="status">Fetching the weather…</p>' : ''}${WEATHER_CREDIT}`;
 
 /** What the next captain will have because of this voyage. */
 const legacy = (view: Known): string => {
@@ -398,6 +410,8 @@ export interface Truth {
   readonly country?: string | undefined;
   /** Every new shore she came to. */
   readonly shores: readonly ShoreId[];
+  /** The real year whose weather she met. */
+  readonly year?: number;
 }
 /** What came after ships like this one, for each shore. Always shown, however the voyage ended. */
 const followed = (shores: readonly ShoreId[]): string =>
@@ -413,7 +427,7 @@ const followed = (shores: readonly ShoreId[]): string =>
     })
     .join('');
 /** The whole story, told once it can give nothing away. */
-export const ending = (view: Known, { remarks, country, shores }: Truth): string => {
+export const ending = (view: Known, { remarks, country, shores, year }: Truth): string => {
   const list = remarks.map(
     ({ tone, text, why }) =>
       `<li class="${tone}"><b>${tone === 'good' ? '✓' : '✗'}</b><span>${escaped(text)}.${why ? `<small>${escaped(why)}.</small>` : ''}</span></li>`,
@@ -426,11 +440,12 @@ export const ending = (view: Known, { remarks, country, shores }: Truth): string
         ? `<ul class="key"><li><i class="real"></i>Where you really went</li><li><i class="thought"></i>Where you thought you were</li>${view.coast.length > 0 ? '<li><i class="drawn"></i>The coast as you drew it</li>' : ''}</ul>`
         : ''
     }
+    ${year === undefined ? '' : `<p>The winds, storms and rain you met were real. They were measured and worked out for <b>${year}</b>, day by day, where you really were.</p>`}
     ${followed(shores)}
     ${
       list.length > 0
         ? `<h3>What went well, and what did not</h3><ul class="account">${list.join('')}</ul>`
         : ''
     }
-    <p>${legacy(view)}</p>`;
+    <p>${legacy(view)}</p>${year === undefined ? '' : WEATHER_CREDIT}`;
 };

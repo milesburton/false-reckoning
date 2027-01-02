@@ -3,6 +3,7 @@ import records from '../content/winds.json' with { type: 'json' };
 import { clamp, hash, noise, smoothstep } from './random.ts';
 import { SALT } from './salts.ts';
 import { angleBetween, turn } from './sphere.ts';
+import { STORM, weatherAt } from './weather.ts';
 
 export interface Wind {
   /** The direction it blows from. */
@@ -10,6 +11,9 @@ export interface Wind {
   /** 0 is a flat calm, 1 is a gale. */
   readonly strength: number;
   readonly kind: 'calm' | 'fair' | 'storm';
+  /** The share of the sky covered, and millimetres of rain, where they were recorded. */
+  readonly cloud?: number;
+  readonly rain?: number;
 }
 
 /** Dates are counted from 1 January. The game never names the year. */
@@ -56,8 +60,23 @@ export const climateAt = ([lat, lon]: Place, month: number): readonly [number, n
   return [between(0), between(1), between(2)];
 };
 
-/** Today's wind at a place. Weather lasts a few days before it changes. */
-export const windAt = (seed: number, date: number, at: Place): Wind => {
+const fromOf = (east: number, north: number): number => turn((Math.atan2(east, north) * 180) / Math.PI + 180);
+const CALM = 0.14;
+
+const recordedWind = (year: number, date: number, at: Place): Wind => {
+  const { east, north, height, cloud, rain } = weatherAt(year, date, at);
+  const strength = clamp(Math.hypot(east, north) / GALE, 0.04, 0.95);
+  const storm = height >= STORM;
+  return {
+    from: fromOf(east, north),
+    strength: storm ? 1 : strength,
+    kind: storm ? 'storm' : strength < CALM ? 'calm' : 'fair',
+    cloud,
+    rain,
+  };
+};
+/** Made from monthly averages, for voyages begun before there were records, or when those cannot be fetched. */
+const averageWind = (seed: number, date: number, at: Place): Wind => {
   const [meanEast, meanNorth, usual] = climateAt(at, monthOf(date));
   // Where the usual strength is well above the average, the wind often changes its mind.
   const fickle = Math.sqrt(Math.max(0, usual ** 2 - meanEast ** 2 - meanNorth ** 2));
@@ -67,12 +86,19 @@ export const windAt = (seed: number, date: number, at: Place): Wind => {
   const strength = clamp(Math.hypot(east, north) + gust(SALT.windSpeed, 0) * 0.2, 0.04, 0.95);
   const storm = strength > 0.45 && hash(seed, date, SALT.storm) < (Math.abs(at[0]) > 33 ? 0.075 : 0.025);
   return {
-    from: turn((Math.atan2(east, north) * 180) / Math.PI + 180),
+    from: fromOf(east, north),
     strength: storm ? 1 : strength,
-    kind: storm ? 'storm' : strength < 0.14 ? 'calm' : 'fair',
+    kind: storm ? 'storm' : strength < CALM ? 'calm' : 'fair',
   };
 };
 const GUST = 3;
+
+/** Today's wind at a place. */
+export const windAt = (
+  { seed, year }: { readonly seed: number; readonly year?: number },
+  date: number,
+  at: Place,
+): Wind => (year === undefined ? averageWind(seed, date, at) : recordedWind(year, date, at));
 
 /** Miles north and east the sea itself carries a ship in a day. Nobody aboard can feel it. */
 export const currentAt = ([lat, lon]: Place): readonly [number, number] => {

@@ -3,6 +3,7 @@ import { SKILLS, TEMPERS, WANTS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
 import { SHIPS } from '../content/ships.ts';
 import { SHORES } from '../content/shores.ts';
+import { YEARS } from '../weather-format.ts';
 import type { Atlas } from './atlas.ts';
 import { CARDS } from './cards.ts';
 import { TALES } from './mood.ts';
@@ -61,6 +62,7 @@ const isVoyage = (value: unknown): value is Voyage =>
     'unrestSince',
     'lastCard',
   ) &&
+  (value.year === undefined || YEARS.some((year) => year === value.year)) &&
   isPlace(value.truth) &&
   isPlaces(value.trueTrack) &&
   isPlaces(value.track) &&

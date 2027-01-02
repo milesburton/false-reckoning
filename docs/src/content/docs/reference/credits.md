@@ -11,12 +11,26 @@ description: Data, history read so far, and their terms.
 | Land seen from the ship | ETOPO 2022, 15 arc-second, from the same source, accessed 1 January 2027. Kept at 460 m, and coarser more than 20 miles from the sea | As above |
 | Coasts on the satellite Earth | Natural Earth, 1:10m land | Public domain |
 | Satellite picture | [Blue Marble: Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/), August 2004, made by Reto Stöckli | "Anyone using or republishing Blue Marble: Next Generation please credit 'NASA Earth Observatory.'" NASA does not endorse this game. The colours of the land seen from the ship come from it too |
-| Winds | [NOAA NCEI Blended Seawinds v2](https://coastwatch.noaa.gov/cwn/products/noaa-ncei-experimental-blended-seawinds-nbs-v2.html), monthly means 1995 to 2004, averaged by month onto a 3° grid | "Publically available for use with citation of this data source" |
+| Daily wind, storms, cloud and rain | ERA5, hourly data on single levels from 1940 to present, made by ECMWF for the Copernicus Climate Change Service: [doi:10.24381/cds.adbb2d47](https://doi.org/10.24381/cds.adbb2d47). Fetched on 2 January 2027 from the copy in [WeatherBench 2](https://weatherbench2.readthedocs.io/en/latest/data-guide.html), 13 years between 1960 and 2021 | [Licence to Use Copernicus Products](https://apps.ecmwf.int/datasets/licences/copernicus/): free for any lawful use, with credit |
+| Average winds, for older saved voyages | [NOAA NCEI Blended Seawinds v2](https://coastwatch.noaa.gov/cwn/products/noaa-ncei-experimental-blended-seawinds-nbs-v2.html), monthly means 1995 to 2004, averaged by month onto a 3° grid | "Publically available for use with citation of this data source" |
 
 The clouds, waves and stars round the satellite Earth are made up by the computer. So are the sky, the sea and the ship in
-[the view from the ship](../sea/). They show no real weather and no real sky.
+[the view from the ship](../sea/). The cover of cloud, the rain and the wind follow the recorded
+weather, but the shapes are not those of the real sky.
 
-The winds come from satellites, with directions from a weather model. Points on land are filled in from their neighbours. The
+### Weather
+
+Contains modified Copernicus Climate Change Service information 2027. Neither the European Commission nor ECMWF is responsible
+for any use that may be made of the Copernicus information or data it contains.
+
+What was changed: the Atlantic only, one point every three degrees, one figure a day, rounded, and points on land filled in from
+the sea beside them. The same notice is on the first screen of the game and at the end of each voyage.
+
+ERA5 is described in Hersbach and others (2020), *The ERA5 global reanalysis*,
+[doi:10.1002/qj.3803](https://doi.org/10.1002/qj.3803). WeatherBench 2 is described in Rasp and others (2023),
+[arXiv:2308.15560](https://arxiv.org/abs/2308.15560).
+
+The average winds come from satellites, with directions from a weather model. Points on land are filled in from their neighbours. The
 method is described in Zhang, Bates and Reynolds (2006), *Assessment of composite global sampling: Sea surface wind speed*,
 [doi:10.1029/2006GL027086](https://doi.org/10.1029/2006GL027086).
 

@@ -8,6 +8,7 @@ import type { Voyage } from '../src/sim/types.ts';
 import { advanceDay, commandShip, createVoyage } from '../src/sim/voyage.ts';
 
 import { monthOf } from '../src/sim/winds.ts';
+import './weather.ts';
 
 const n = Number(process.argv[2] ?? 200);
 const KINDS: Readonly<Record<string, Habits>> = {

@@ -24,6 +24,8 @@ export interface Scene {
     readonly from: number;
     readonly strength: number;
     readonly kind: 'calm' | 'fair' | 'storm';
+    readonly cloud?: number;
+    readonly rain?: number;
   };
   readonly rig: Pick<Rig, 'canvas' | 'people' | 'sails' | 'anchored'>;
   /** Nothing when no land is in sight, and `waiting` while its shape is on its way. */
@@ -245,6 +247,8 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
         readonly from: number;
         readonly strength: number;
         readonly gloom: number;
+        readonly cover: number;
+        readonly rain: number;
         readonly pace: number;
         readonly clear: number;
         readonly pose: Pose;
@@ -334,13 +338,20 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
       const riding = poseOn(waves, phases, facing, heel);
       const give = now && !still ? 1 - Math.exp(-seconds * 2.2) : 1;
       // Land is swapped while the haze hides it.
+      const cover = wind.cloud ?? 0.25 + 0.6 * wind.strength;
+      // A sky more than half covered dims the light, though never as much as a storm.
+      const dull =
+        wind.kind === 'storm' ? 1 : Math.max(0, cover - 0.6) * (wind.cloud === undefined ? 0 : 1.6);
+      const wet = wind.kind === 'storm' ? 1 : Math.min(0.8, Math.max(0, ((wind.rain ?? 0) - 2) / 12));
       const hidden = still || (now?.clear ?? 0) <= 0.02 || !land;
       if (wanted !== land && hidden) raise(wanted);
       now = {
         course: facing,
         from: swung(now?.from ?? wind.from, wind.from, share),
         strength: nearer(now?.strength ?? wind.strength, wind.strength, share),
-        gloom: nearer(now?.gloom ?? 0, wind.kind === 'storm' ? 1 : 0, now ? share : 1),
+        gloom: nearer(now?.gloom ?? 0, dull, now ? share : 1),
+        cover: nearer(now?.cover ?? cover, cover, share),
+        rain: nearer(now?.rain ?? wet, wet, share),
         pace: nearer(now?.pace ?? pace, pace, share),
         clear: still
           ? 1
@@ -378,7 +389,7 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
         gl.uniform2f(program.at('open'), sight.wide, sight.high);
         gl.uniform3f(program.at('sun'), ...sun);
         gl.uniform1f(program.at('gloom'), moment.gloom);
-        gl.uniform1f(program.at('cover'), 0.25 + 0.6 * moment.strength);
+        gl.uniform1f(program.at('cover'), moment.cover);
         gl.uniform1f(program.at('clear'), moment.clear);
         gl.uniform1f(program.at('time'), time);
         gl.uniform2f(program.at('drift'), ...drift);
@@ -441,12 +452,13 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
       gl.bindVertexArray(fan.made);
       gl.drawElements(gl.TRIANGLES, fan.count, gl.UNSIGNED_INT, 0);
 
-      if (moment.gloom > 0.05) {
+      if (moment.rain > 0.05) {
         gl.disable(gl.DEPTH_TEST);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.bindVertexArray(wide.made);
         common(rain);
+        gl.uniform1f(rain.at('wet'), moment.rain);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
       drawn = (landCount + shipCount * 2 + fan.count) / 3;

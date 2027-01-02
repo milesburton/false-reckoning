@@ -36,6 +36,7 @@ import {
 import { EASIEST, FULL, paced } from './view/pace.ts';
 import { drawRibbon } from './view/ribbon.ts';
 import { createSea, type Scene, type Sea } from './view/sea.ts';
+import { fetchWeather } from './weather.ts';
 
 const find = <T extends Element>(selector: string): T => {
   const element = document.querySelector<T>(selector);
@@ -71,6 +72,11 @@ const freshSeed = () => asked || Math.floor(Math.random() * 1e9);
 const saves = createSaves(() => localStorage);
 const saved = asked ? undefined : saves.load();
 
+/** Without its year, a voyage sails by monthly averages and needs nothing fetched. */
+const unrecorded = ({ year: _, ...voyage }: Voyage): Voyage => voyage;
+/** Chosen early, so that the weather is usually here before it is wanted. */
+let nextSeed = freshSeed();
+
 const kept = (asked ? undefined : saves.loadAtlas()) ?? EMPTY;
 
 /** Where somebody stands to look at the ship, until they choose for themselves: behind her, to one side. */
@@ -88,10 +94,12 @@ const page = {
   seaIdle: 0,
   seaRoom: { left: 0, top: 0, width: 0, height: 0 },
   atlas: kept as Atlas,
-  voyage: saved ?? createVoyage(freshSeed(), false, chartsFrom(kept)),
+  voyage: saved ?? unrecorded(createVoyage(nextSeed, false, chartsFrom(kept))),
   started: saved !== undefined,
   running: false,
   asking: false,
+  /** A new voyage is waiting for its weather. */
+  fetching: false,
   speed: 1,
   clock: 0,
   over: 0,
@@ -167,8 +175,18 @@ const order = (command: Command): void => {
   if (command.type === 'choose' && !outcome.voyage.ended) page.news = outcome.voyage.log.at(-1)?.text ?? '';
   change(outcome.voyage);
 };
-const begin = (auto: boolean): void => {
-  change(createVoyage(freshSeed(), auto, chartsFrom(page.atlas)));
+const begin = async (auto: boolean): Promise<void> => {
+  if (page.fetching) return;
+  page.fetching = true;
+  page.dirty = true;
+  const voyage = createVoyage(nextSeed, auto, chartsFrom(page.atlas));
+  const ready = await fetchWeather(voyage.year).then(
+    () => voyage,
+    () => unrecorded(voyage),
+  );
+  nextSeed = freshSeed();
+  page.fetching = false;
+  change(ready);
   Object.assign(page, {
     started: true,
     asking: false,
@@ -508,6 +526,7 @@ const story = (): string => {
         remarks: accountOf(voyage) ?? [],
         country: countries && cameAshoreIn(voyage, countries),
         shores: landedOn(voyage),
+        ...(voyage.year === undefined ? {} : { year: voyage.year }),
       }),
     };
   return told.html;
@@ -535,7 +554,7 @@ const draw = (): void => {
     ),
   );
   const says = !started
-    ? welcome(voyage.charts)
+    ? welcome(voyage.charts, page.fetching)
     : voyage.ended
       ? ''
       : page.news && !voyage.auto
@@ -730,4 +749,21 @@ document.addEventListener('visibilitychange', () => {
   page.drawn = false;
   page.seaDrawn = false;
 });
-requestAnimationFrame(tick);
+/** A saved voyage must meet the same weather as before, so it waits for it. */
+const start = async (): Promise<void> => {
+  panelBox.textContent = 'Fetching the weather…';
+  try {
+    await fetchWeather(page.voyage.year);
+  } catch {
+    panelBox.textContent = 'The weather for your voyage would not download. Your voyage is safe. ';
+    const again = document.createElement('button');
+    again.textContent = 'Try again';
+    again.addEventListener('click', () => void start());
+    panelBox.append(again);
+    return;
+  }
+  last = performance.now();
+  requestAnimationFrame(tick);
+  if (!page.started) fetchWeather(createVoyage(nextSeed).year).catch(() => {});
+};
+void start();

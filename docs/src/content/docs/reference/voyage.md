@@ -9,7 +9,7 @@ Every number here is invented for play unless it says otherwise. [The history be
 
 The simulation keeps two positions: the real one and the pilot's.
 
-- The stars are read more often with a pilot aboard, about one night in two.
+- The stars are read more often with a pilot aboard, about one night in two, if the sky allows.
 - The pilot judges speed by eye, and is wrong by the same share all voyage: usually within 8%.
 - Each day adds about 7 miles of chance error each way.
 - Currents carry the ship and nobody aboard can feel them.
@@ -20,15 +20,27 @@ Over 500 automatic voyages the ship was inside the smudge 94% of the time.
 
 New coast is drawn where the pilot believed it was, mistakes included. Each day ashore the boats draw a little more. If the ship comes home it is kept in [the atlas](../atlas/).
 
-## Wind
+## Weather
 
-The winds are real monthly averages from NOAA, 1995 to 2004, at points three degrees apart: see [credits](../credits/). They are
-modern winds, because nobody measured the ocean in the 1490s.
+Each voyage meets the real weather of one year, day by day, where the ship really is. The seed picks the year out of thirteen, every
+fifth one from 1960 to 2020, and it is not told until the voyage ends. It is modern weather, because nobody measured the ocean in the
+1490s. It comes from ERA5: see [credits](../credits/).
 
-The records hold the average wind and its usual strength. Where those differ a lot, the wind there is changeable, so the game
-makes it swing more from day to day. The daily weather itself is made up. Winds last a few days before they change.
+ERA5 is a reanalysis. A weather model is run again over the past and held to what ships, buoys, balloons and satellites measured, so
+it has a figure for every place, even where nobody was looking. Before satellites, far out at sea, more of it is the model's.
 
-Ten metres a second counts as a gale. Storms are likelier in strong winds and beyond 33° north.
+- **Wind** is the average of the day. Ten metres a second is as much as she can use.
+- **A storm** is any day the wind reached 14 metres a second, the start of force 7. Real storms last, grow and move, so one may go
+  on for days.
+- **A long swell** warns of wind over 16 metres a second within about 550 miles, and says which way it lies.
+- **Cloud** hides the stars. A pilot can use a half-clear sky, and others need a clearer one.
+- **Rain** of about 4 millimetres in a day is enough to catch in the sails.
+
+The records hold one point every three degrees, so small, sharp storms are weaker here than they were. A voyage of more than 15 months
+meets the last year of weather again.
+
+Voyages saved before this was added have no year. They still sail by monthly averages from NOAA with made-up days, and so does a new
+voyage if its weather cannot be downloaded.
 
 She cannot sail within 50 degrees of the wind.
 

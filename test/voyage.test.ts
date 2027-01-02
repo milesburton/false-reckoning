@@ -97,7 +97,7 @@ describe('wind', () => {
     expect(drive(200, wind)).toBeGreaterThan(0.8);
   });
   it('is the same every time', () => {
-    expect(windAt(5, 9, [30, -30])).toEqual(windAt(5, 9, [30, -30]));
+    expect(windAt({ seed: 5 }, 9, [30, -30])).toEqual(windAt({ seed: 5 }, 9, [30, -30]));
   });
 });
 
