@@ -5,10 +5,11 @@ import { angleBetween } from '../src/sim/sphere.ts';
 import { boat, type Rig } from '../src/view/boat.ts';
 import { BUILDS } from '../src/view/builds.ts';
 import { bearingAt, settled, sightOf } from '../src/view/eye.ts';
+import { heelOf, hullOf, pushOn, ridden, settledOn } from '../src/view/float.ts';
 import { landTriangles } from '../src/view/sea.ts';
 import { STRIDE } from '../src/view/shape.ts';
 import { TREE, treesOn, wooded } from '../src/view/trees.ts';
-import { poseOn, rolled, seaAt, wavesFor } from '../src/view/waves.ts';
+import { rarely, rolled, seaAt, seaFor, unevenness, wavesFor, whiteFor } from '../src/view/waves.ts';
 
 const RIG: Rig = {
   ship: 'plain',
@@ -119,32 +120,98 @@ describe('the ship', () => {
   });
 });
 
+const FLAT = { from: 0, height: 0 };
 describe('the sea', () => {
-  it('rises with the wind', () => {
-    const height = (strength: number, storm = false) =>
-      wavesFor(90, strength, storm).reduce((sum, w) => sum + w.height, 0);
-    expect(height(0.1)).toBeLessThan(height(0.6));
-    expect(height(1)).toBeLessThan(height(1, true));
+  it('is as high as the wind makes it', () => {
+    // A full sea is 0.243 times the square of the wind over gravity.
+    expect(seaFor(10).height).toBeCloseTo(2.48, 1);
+    // A strong wind runs out of sea to work on.
+    expect(seaFor(25).height).toBeLessThan((0.243 * 25 ** 2) / 9.81);
+  });
+  it('adds up to that height', () => {
+    for (const metres of [4, 10, 18])
+      expect(unevenness(wavesFor(90, metres, FLAT)) * 4).toBeCloseTo(seaFor(metres).height, 5);
+  });
+  it('never folds over itself', () => {
+    for (const metres of [1, 5, 10, 20, 30]) {
+      const steep = wavesFor(90, metres, { from: 0, height: 2.4 }).reduce(
+        (sum, { length, height }) => sum + (2 * Math.PI * height) / length,
+        0,
+      );
+      expect(steep).toBeLessThan(1);
+    }
+  });
+  it('whitens with the wind, and only on the highest crests', () => {
+    expect(whiteFor(3)).toBeLessThan(0.001);
+    expect(whiteFor(15)).toBeGreaterThan(0.02);
+    expect(rarely(0.0228)).toBeCloseTo(2, 1);
   });
   it('runs before the wind', () => {
-    const [longest] = wavesFor(0, 0.5, false);
+    const [longest] = wavesFor(0, 5, FLAT);
     expect(longest?.way[1]).toBeGreaterThan(0.9);
   });
   it('comes towards a ship that sails into it', () => {
-    const waves = wavesFor(0, 0.5, false).slice(0, 1);
+    const waves = wavesFor(0, 5, FLAT).slice(0, 1);
     const change = (north: number) => {
       const [after] = rolled([3], waves, 0.1, [0, -north]) as [number];
       return after - 3;
     };
     expect(change(5)).toBeLessThan(change(0));
   });
-  it('carries the ship', () => {
-    const waves = wavesFor(0, 0.5, false);
-    const phases = rolled([], waves, 1, [0, 0]);
-    const still = poseOn(waves, phases, 90, 0);
-    expect(Math.abs(still.pitch)).toBeLessThan(0.5);
-    expect(poseOn(waves, phases, 90, 0.1).roll - still.roll).toBeCloseTo(0.1);
-    expect(Math.abs(seaAt(waves, phases, 10, 20))).toBeLessThan(5);
+  it('stays near its middle height', () => {
+    const waves = wavesFor(0, 5, FLAT);
+    expect(Math.abs(seaAt(waves, rolled([], waves, 1, [0, 0]), 10, 20))).toBeLessThan(5);
+  });
+});
+
+describe('how she floats', () => {
+  const hulls = Object.fromEntries(SHIP_IDS.map((ship) => [ship, hullOf(BUILDS[ship], 0.6)]));
+  it('rolls each ship at her own pace, the round nao slowest', () => {
+    const rolls = SHIP_IDS.map((ship) => hulls[ship]?.roll as number);
+    expect(Math.max(...rolls)).toBe(hulls.roomy?.roll);
+    expect(Math.min(...rolls)).toBeGreaterThan(3);
+    expect(Math.max(...rolls)).toBeLessThan(10);
+  });
+  it('steadies her with a full hold', () => {
+    expect(hullOf(BUILDS.plain, 1).stiff).toBeGreaterThan(hullOf(BUILDS.plain, 0).stiff);
+  });
+  it('leans her away from the wind, and more in more wind', () => {
+    const hull = hullOf(BUILDS.plain, 0.6);
+    // Wind from starboard puts the port side down.
+    expect(heelOf(hull, 8, 90, 1)).toBeLessThan(0);
+    expect(heelOf(hull, 8, 270, 1)).toBeGreaterThan(0);
+    expect(Math.abs(heelOf(hull, 12, 90, 1))).toBeGreaterThan(Math.abs(heelOf(hull, 6, 90, 1)));
+    expect(Math.abs(heelOf(hull, 8, 0, 1))).toBeCloseTo(0);
+  });
+  it('lifts her bow to a wave ahead, and rolls her away from one abeam', () => {
+    const wave = [{ way: [0, -1] as const, length: 120, height: 2 }];
+    const hull = hullOf(BUILDS.plain, 0.6);
+    // The sea rises to the north of her.
+    expect(pushOn(hull, wave, [0], 0, 0).pitch).toBeGreaterThan(0.05);
+    expect(pushOn(hull, wave, [0], 270, 0).roll).toBeLessThan(-0.05);
+  });
+  it('hardly feels waves much shorter than she is', () => {
+    const push = (length: number) =>
+      Math.abs(
+        pushOn(hullOf(BUILDS.plain, 0.6), [{ way: [0, -1], length, height: 0.2 }], [Math.PI / 2], 0, 0).rise,
+      );
+    expect(push(5)).toBeLessThan(push(100) * 0.1);
+  });
+  it('comes to rest, and never turns over in a gale', () => {
+    const hull = hullOf(BUILDS.quick, 0);
+    let ride = settledOn({ rise: 0, pitch: 0, roll: 0.3 });
+    for (let i = 0; i < 400; i++) ride = ridden(hull, ride, { rise: 0, pitch: 0, roll: 0 }, 0.25);
+    expect(Math.abs(ride.roll)).toBeLessThan(0.001);
+    const waves = wavesFor(0, 20, { from: 300, height: 2.4 });
+    let phases = rolled([], waves, 1, [0, 0]);
+    let worst = 0;
+    for (let i = 0; i < 6000; i++) {
+      phases = rolled(phases, waves, 0.05, [2, 0]);
+      ride = ridden(hull, ride, pushOn(hull, waves, phases, 90, 0), 0.05);
+      worst = Math.max(worst, Math.abs(ride.roll));
+    }
+    expect(worst).toBeGreaterThan(0.1);
+    expect(worst).toBeLessThan(0.75);
   });
 });
 

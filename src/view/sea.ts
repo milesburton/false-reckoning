@@ -4,6 +4,7 @@ import { angleBetween, turn } from '../sim/sphere.ts';
 import { boat, type Rig } from './boat.ts';
 import { BUILDS } from './builds.ts';
 import { type Eye, type Sight, sightOf } from './eye.ts';
+import { heelOf, hullOf, type Pose, pushOn, type Ride, ridden, settledOn } from './float.ts';
 import { GROUNDS, SIDE } from './ground.ts';
 import { type Program, programOf } from './program.ts';
 import {
@@ -22,7 +23,7 @@ import {
 } from './sea-shaders.ts';
 import { STRIDE } from './shape.ts';
 import { drawTrees, TREE, treesOn } from './trees.ts';
-import { type Pose, poseOn, rolled, wavesFor } from './waves.ts';
+import { rarely, rolled, seaAt, unevenness, wavesFor, whiteFor } from './waves.ts';
 
 /** All that the picture from the ship is made from. It holds no places, only directions. */
 export interface Scene {
@@ -30,10 +31,13 @@ export interface Scene {
   readonly wind: {
     readonly from: number;
     readonly strength: number;
+    readonly metres: number;
     readonly kind: 'calm' | 'fair' | 'storm';
     readonly cloud?: number;
     readonly rain?: number;
   };
+  /** Where a long swell from bad weather runs from. */
+  readonly swell?: number;
   readonly rig: Pick<Rig, 'ship' | 'canvas' | 'people' | 'sails' | 'hull' | 'cargo' | 'anchored'>;
   /** Nothing when no land is in sight, and `waiting` while its shape is on its way. */
   readonly land: Outlook | 'waiting' | undefined;
@@ -52,6 +56,11 @@ export interface Sea {
 }
 
 const SHADOW = 1536;
+/** The swell of an ordinary day, and the height of a long one from bad weather. Both are made up. */
+const USUAL = { from: 330, height: 0.9 };
+const LONG = 2.4;
+/** The share of wind and swell that gets into an anchorage. */
+const SHELTER = 0.5;
 /** How light the trial picture is: see pace.ts. */
 const TRIAL = 8;
 /** Seconds for land to come out of the haze. */
@@ -144,7 +153,7 @@ const lampOf = (sun: readonly [number, number, number]): Float32Array => {
   ]);
 };
 /** The ship's own directions, as a matrix: bow, up, starboard. */
-const hullOf = (course: number, { pitch, roll }: Pose): Float32Array => {
+const turnedBy = (course: number, { pitch, roll }: Pose): Float32Array => {
   const [s, c] = [Math.sin(course * RAD), Math.cos(course * RAD)];
   const [sp, cp, sr, cr] = [Math.sin(pitch), Math.cos(pitch), Math.sin(roll), Math.cos(roll)];
   const bow = [s * cp, sp, -c * cp];
@@ -298,12 +307,15 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
         readonly course: number;
         readonly from: number;
         readonly strength: number;
+        readonly metres: number;
+        readonly swell: number;
+        readonly rolling: number;
         readonly gloom: number;
         readonly cover: number;
         readonly rain: number;
         readonly pace: number;
         readonly clear: number;
-        readonly pose: Pose;
+        readonly ride: Ride;
       }
     | undefined;
   let phases: readonly number[] = [];
@@ -380,11 +392,16 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
       const share = now && !still ? 1 - Math.exp(-seconds * 1.6) : 1;
       const leeward = angleBetween(course, wind.from) < 50 ? 0.25 : 1;
       const pace = rig.anchored ? 0 : Math.min(1, 0.25 + wind.strength * 1.1) * leeward;
-      const waves = wavesFor(
-        swung(now?.from ?? wind.from, wind.from, share),
-        nearer(now?.strength ?? wind.strength, wind.strength, share),
-        false,
-      );
+      // An anchorage is sheltered.
+      const blowing = wind.metres * (rig.anchored ? SHELTER : 1);
+      const metres = nearer(now?.metres ?? blowing, blowing, share);
+      const swell = swung(now?.swell ?? scene.swell ?? USUAL.from, scene.swell ?? USUAL.from, share);
+      const coming = (scene.swell === undefined ? USUAL.height : LONG) * (rig.anchored ? SHELTER : 1);
+      const rolling = nearer(now?.rolling ?? coming, coming, share);
+      const waves = wavesFor(swung(now?.from ?? wind.from, wind.from, share), metres, {
+        from: swell,
+        height: rolling,
+      });
       const facing = swung(now?.course ?? course, course, share);
       const speed = 5.5 * pace;
       const going: readonly [number, number] = [
@@ -394,9 +411,14 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
       phases = rolled(phases, waves, seconds, going);
       drift = [drift[0] + going[0] * seconds, drift[1] + going[1] * seconds];
       const from = turn(wind.from - facing + 180) - 180;
-      const heel = rig.anchored ? 0 : -Math.sin(from * RAD) * wind.strength * 0.13;
-      const riding = poseOn(waves, phases, facing, heel);
-      const give = now && !still ? 1 - Math.exp(-seconds * 2.2) : 1;
+      const afloat = hullOf(BUILDS[rig.ship], rig.cargo);
+      // Sail is taken in as the wind gets up, and nearly all of it in a storm.
+      const set =
+        rig.anchored || scene.wind.kind === 'storm'
+          ? 0.12
+          : { easy: 0.65, plain: 0.9, press: 1.1 }[rig.canvas] * Math.min(1, 8 / Math.max(1, metres));
+      const push = pushOn(afloat, waves, phases, facing, heelOf(afloat, metres, from, set));
+      const ride = now && !still ? ridden(afloat, now.ride, push, seconds) : settledOn(push);
       // Land is swapped while the haze hides it.
       const cover = wind.cloud ?? 0.25 + 0.6 * wind.strength;
       // A sky more than half covered dims the light, though never as much as a storm.
@@ -409,6 +431,9 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
         course: facing,
         from: swung(now?.from ?? wind.from, wind.from, share),
         strength: nearer(now?.strength ?? wind.strength, wind.strength, share),
+        metres,
+        swell,
+        rolling,
         gloom: nearer(now?.gloom ?? 0, dull, now ? share : 1),
         cover: nearer(now?.cover ?? cover, cover, share),
         rain: nearer(now?.rain ?? wet, wet, share),
@@ -418,11 +443,7 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
           : wanted === land
             ? Math.min(1, (hidden ? 0 : (now?.clear ?? 0)) + seconds / LIFTS)
             : Math.max(0, (now?.clear ?? 0) - seconds * 3),
-        pose: {
-          rise: nearer(now?.pose.rise ?? riding.rise, riding.rise, give),
-          pitch: nearer(now?.pose.pitch ?? riding.pitch, riding.pitch, give),
-          roll: nearer(now?.pose.roll ?? riding.roll, riding.roll, give),
-        },
+        ride,
       };
       const moment = now;
       rerig(scene);
@@ -436,11 +457,13 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
       if (canvas.width !== across || canvas.height !== tall)
         Object.assign(canvas, { width: across, height: tall });
       const sight: Sight = sightOf(eye, across, tall);
+      const rough = unevenness(waves);
       // The eye keeps above whatever wave is under it.
-      const at = [sight.at[0], Math.max(sight.at[1], 2.5 + moment.strength * 2.5), sight.at[2]] as const;
+      const under = seaAt(waves, phases, sight.at[0], sight.at[2]);
+      const at = [sight.at[0], Math.max(sight.at[1], 1.8 + rough, under + 2.2), sight.at[2]] as const;
       const sun = sunAt(time);
       const lamp = lampOf(sun);
-      const hull = hullOf(moment.course, moment.pose);
+      const hull = turnedBy(moment.course, moment.ride);
       const common = (program: Program): void => {
         program.use();
         gl.uniform3f(program.at('eye'), ...at);
@@ -461,7 +484,7 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
       const shipIn = (program: Program, casts: number): void => {
         common(program);
         gl.uniformMatrix3fv(program.at('hull'), false, hull);
-        gl.uniform1f(program.at('rises'), moment.pose.rise);
+        gl.uniform1f(program.at('rises'), moment.ride.rise);
         gl.uniform1i(program.at('casting'), casts);
         gl.bindVertexArray(shipShape);
         gl.drawElements(gl.TRIANGLES, shipCount, gl.UNSIGNED_INT, 0);
@@ -506,7 +529,9 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
 
       common(water);
       waves.forEach(({ way, length, height }, i) => {
-        gl.uniform4f(water.at(`waves[${i}]`), ...way, (2 * Math.PI) / length, height);
+        // The shortest would look like corduroy, and the ripples stand in for them.
+        const drawn = Math.max(0, Math.min(1, (length - 4) / 8));
+        gl.uniform4f(water.at(`waves[${i}]`), ...way, (2 * Math.PI) / length, height * drawn);
       });
       gl.uniform1fv(water.at('phases'), new Float32Array(phases));
       const steep = Math.abs(Math.asin(sight.ahead[1])) + Math.atan(sight.high);
@@ -515,10 +540,12 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
       gl.uniform2f(water.at('fan'), eye.facing * RAD, round);
       gl.uniform2f(water.at('rings'), 1.2, (60000 / 1.2) ** (1 / fan.rings));
       gl.uniform1i(water.at('land'), land ? 1 : 0);
-      gl.uniform1f(water.at('wind'), moment.strength);
+      const white = whiteFor(metres);
+      gl.uniform1f(water.at('wind'), metres);
+      gl.uniform3f(water.at('crests'), Math.max(0.02, rough), rarely(white), white);
       gl.uniform2f(water.at('course'), Math.sin(moment.course * RAD), -Math.cos(moment.course * RAD));
       gl.uniform1f(water.at('pace'), moment.pace);
-      gl.uniform2f(water.at('rise'), moment.pose.rise, build.half * 1.04);
+      gl.uniform2f(water.at('rise'), moment.ride.rise, build.half * 1.04);
       gl.uniform3f(water.at('plan'), build.beam, build.bluff, build.stern);
       gl.bindVertexArray(fan.made);
       gl.drawElements(gl.TRIANGLES, fan.count, gl.UNSIGNED_INT, 0);

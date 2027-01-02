@@ -182,7 +182,8 @@ in vec2 flat_;
 uniform sampler2D ripples;
 uniform sampler2D ground;
 uniform bool land;
-uniform float wind;
+uniform float wind; // metres a second
+uniform vec3 crests; // how uneven the sea is, how high a breaking crest is next to that, and the share of sea that is white
 uniform vec2 course; // east and south
 uniform float pace;
 uniform vec2 rise; // how far the ship has risen, and half her length
@@ -205,23 +206,23 @@ void main() {
 
   vec2 slope = vec2(0.0);
   float crest = 0.0;
-  float tall = 0.001;
   float pinch = 0.0;
+  float usual = 0.0001;
   for (int i = 0; i < ${WAVES}; i++) {
     vec4 w = waves[i];
     float keep = 1.0 - smoothstep(0.25, 0.9, foot * w.z / 6.2831853);
     float a = w.z * dot(w.xy, flat_) + phases[i];
     slope += w.xy * w.z * w.w * keep * cos(a);
     pinch += w.z * w.w * keep * sin(a);
+    usual += pow(w.z * w.w * keep, 2.0) * 0.5;
     crest += w.w * keep * sin(a);
-    tall += w.w;
   }
   vec2 moving = flat_ + drift;
   vec2 blown = vec2(time * 0.7, time * 0.45);
   vec3 r1 = texture(ripples, (moving + blown) / 31.0).xyz - 0.5;
   vec3 r2 = texture(ripples, (moving.yx * vec2(1.0, -1.0) - blown * 0.6) / 11.3).xyz - 0.5;
   vec3 r3 = texture(ripples, (moving + blown * 2.0) / 173.0).xyz - 0.5;
-  float rough = 0.25 + 0.75 * smoothstep(0.0, 0.6, wind);
+  float rough = 0.22 + 0.78 * sqrt(min(1.6, wind / 10.0));
   // Patches of darker and smoother water, where gusts have and have not reached.
   float gusts = 0.65 + 0.7 * layers(moving / 260.0 + time * 0.01);
   vec3 r4 = texture(ripples, (moving.yx + blown * 1.4) / 4.3).xyz - 0.5;
@@ -237,10 +238,10 @@ void main() {
   bounce = normalize(bounce);
   vec3 light = sunlight();
   vec3 above_ = skylight();
-  vec3 deep = vec3(0.006, 0.038, 0.068) * (0.5 + 1.1 * max(0.0, sun.y)) * mix(1.0, 0.75, gloom);
-  float thin = clamp(crest / tall + 0.35, 0.0, 1.0);
+  vec3 deep = mix(vec3(0.006, 0.038, 0.068), vec3(0.016, 0.033, 0.04), gloom) * (0.5 + 1.1 * max(0.0, sun.y)) * mix(1.0, 0.75, gloom);
+  float thin = clamp(crest / crests.x * 0.4 + 0.35, 0.0, 1.0);
   float through = pow(max(0.0, dot(look, normalize(vec3(sun.x, 0.0, sun.z)))), 3.0);
-  vec3 water = deep + vec3(0.006, 0.075, 0.075) * (0.25 + thin * (0.55 + 1.6 * through)) * (0.35 + 0.3 * light.g) * (0.5 + 0.5 * shadow);
+  vec3 water = deep + mix(vec3(0.006, 0.075, 0.075), vec3(0.014, 0.045, 0.043), gloom) * (0.25 + thin * (0.55 + 1.6 * through)) * (0.35 + 0.3 * light.g) * (0.5 + 0.5 * shadow);
 
   // Shallows over pale sand, and surf where the land begins.
   float foam = 0.0;
@@ -263,14 +264,22 @@ void main() {
   vec3 halfway = normalize(sun - look);
   float gloss = mix(420.0, 46.0, smoothstep(20.0, 1500.0, far));
   float glint = pow(max(0.0, dot(n, halfway)), gloss) * (gloss + 8.0) / 60.0;
-  all += light * glint * mirror * 2.4 * shadow;
+  all += light * glint * mirror * 2.4 * shadow * (1.0 - gloom * 0.9);
 
-  // Breaking crests.
+  // Only the highest crests break, as many as the wind would make. Far off they are an even paleness.
   float froth = 0.5 + r1.z + r2.z * 0.8;
   float lace = smoothstep(0.35, 0.95, froth);
-  float breaking = smoothstep(0.3, 0.85, wind + gloom * 0.25);
-  foam += smoothstep(0.62 - 0.3 * breaking, 1.0, crest / tall * 1.5 + froth * 0.25 - 0.1) * breaking * lace;
-  foam += breaking * smoothstep(0.55, 1.0, layers(moving * vec2(0.03, 0.05)) + 0.2 * breaking) * 0.22 * lace * smoothstep(3000.0, 200.0, far);
+  // A crest breaks when the water in it is flung about too hard, so steepness counts as much as height.
+  float high = (crest / crests.x + pinch / sqrt(usual)) * 0.56 + (froth - 0.5) * 0.9;
+  float near = smoothstep(2200.0, 300.0, far);
+  foam += smoothstep(crests.y - 0.1, crests.y + 0.5, high) * lace * 1.3 * near;
+  // What is left behind after a crest has broken.
+  foam += min(0.5, crests.z * 7.0) * smoothstep(crests.y - 2.0, crests.y, high + layers(moving * vec2(0.07, 0.09)) - 0.5) * lace * 0.5 * near;
+  foam += crests.z * 1.5 * (1.0 - near);
+  // A gale draws the foam out into long streaks down the wind.
+  vec2 down = waves[2].xy;
+  float streak = layers(vec2(dot(moving, down) / 45.0, dot(moving, vec2(-down.y, down.x)) / 3.2));
+  foam += smoothstep(11.0, 20.0, wind) * smoothstep(0.5, 0.72, streak) * (0.3 + 0.7 * lace) * 0.55 * smoothstep(1500.0, 150.0, far);
   // The ship's own wake: white at the bow, a spreading V, and a smooth track astern.
   if (pace > 0.0 && far < 1200.0) {
     float back = rise.y - ahead_;
@@ -282,11 +291,14 @@ void main() {
       float v = smoothstep(0.9 + back * 0.035, 0.0, abs(side - arm - 1.2)) * exp(-back / 46.0);
       float skirt = back < rise.y * 2.0 ? smoothstep(1.5, 0.0, side - edge) * 0.75 : 0.0;
       float trail = back > rise.y * 1.85 ? smoothstep(plan.x * 0.9 + back * 0.03, 1.0, side) * exp(-(back - rise.y * 1.85) / 70.0) : 0.0;
-      foam += (v * 0.9 + skirt + trail * 0.85) * lace * 1.25 * pace;
+      // Churned water is full of holes.
+      float torn = smoothstep(0.38, 0.75, 0.5 + r4.z * 0.9 + r2.z * 0.7 + 0.35 * (layers(moving * 0.8) - 0.5));
+      foam += (v * 0.55 + skirt + trail * 0.7) * torn * 1.1 * pace;
     }
   }
   foam = clamp(foam, 0.0, 1.0);
-  all = mix(all, (light * (0.16 + 0.26 * max(0.0, sun.y)) * shadow + above_ * 0.55) , foam * 0.88);
+  vec3 froths = light * (0.16 + 0.26 * max(0.0, sun.y)) * shadow + above_ * 0.55;
+  all = mix(all, mix(froths, vec3(0.34, 0.37, 0.39), gloom), foam * 0.88);
   colour = shown(hazed(all, at, 46000.0));
 }`;
 

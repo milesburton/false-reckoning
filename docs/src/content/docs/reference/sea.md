@@ -18,7 +18,9 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 | Colour of the land | NASA's satellite picture of today, one colour every 5 km |
 | Where there are woods, grass or bare ground | Worked out from that colour |
 | Sand, grass, stones and cliffs close to | Photographs of real ground |
-| Direction and size of the waves, set of the sails, flag | The day's recorded wind |
+| Height, length and direction of the waves, and how much of the sea is white | The day's recorded wind, by [the formulas below](#the-sea) |
+| Set of the sails, flag | The day's recorded wind |
+| How she rolls, pitches and leans | The size and shape of her hull, by [the sums below](#how-she-floats) |
 | How much cloud there is, and rain | The day's recorded weather |
 | Sails set, patches, new planks on the hull, casks and people on deck | The state of the ship |
 
@@ -33,9 +35,44 @@ description: What the 3D sea shows, where it comes from, and what is made up.
   30 degrees of the equator, firs beyond 45 degrees, and other trees between.
 - **Light.** The sun moves slowly between morning and evening and never sets. A day in the game lasts three seconds, and a real
   sunrise every three seconds could not be watched. It does not show the time, the season or how far north you are.
-- **The shapes of clouds, and small waves.**
+- **The shapes of clouds, and ripples.**
+- **Swell.** Every sea has 0.9 m of swell from the north-west. When the log speaks of a long swell, it is 2.4 m high and comes from the
+  bad weather. Nobody recorded these heights for the game.
+- **Shelter.** An anchorage gets half the wind and half the swell.
 - **Where she floats.** The game's own land is made of squares six miles across, so the view moves her a few miles off a beach,
   or in to an anchorage.
+
+## The sea
+
+The wind is measured in metres a second, 10 m above the water. *u* is the wind and *g* is gravity.
+
+| What | Formula |
+| --- | --- |
+| Height of the highest third of the waves | 0.243 *u*² / *g* |
+| Seconds between the largest waves | 8.134 *u* / *g* |
+| Share of the sea that is white | 2.95 × 10⁻⁶ *u*^3.52 |
+
+- The first two are for a wind that has blown long and far enough to do all it can. They come from Carter (1982), as given in
+  [a later paper](https://arxiv.org/pdf/2010.11890). That paper's other pair, for a shorter stretch of water, holds down the sea
+  in the strongest winds. The game allows 500 km, which is a guess.
+- The third is by Monahan and O'Muircheartaigh, as [NASA uses it](https://oceancolor.gsfc.nasa.gov/data/reprocessing/r2009/whitecap).
+- So 5 metres a second raises waves of about 0.6 m, 10 raises 2.5 m, and 16 raises about 6 m.
+- Each sea is ten waves that share out its energy as Pierson and Moskowitz found, and two of swell. Each moves at the speed its length gives it in
+  deep water.
+
+## How she floats
+
+Each ship is a weight on springs, and the springs are the water.
+
+- Her weight, stiffness and time to roll come from her length, width and depth in `src/view/builds.ts`. The time to roll uses the
+  [usual formula](https://en.wikipedia.org/wiki/Metacentric_height#GM_and_rolling_period).
+- The wide-bodied nao takes nearly 8 seconds to roll, and the others about 5.
+- Waves much shorter than she is hardly move her. Waves that keep time with her roll make it grow.
+- The wind leans her over by the area and height of her sails. Crews take in sail as it gets up.
+- Eating the stores leaves her a little less steady.
+
+How full her hull is, and how low her weight lies, are guesses for round wooden ships. Nobody has measured these four. None of this
+changes the voyage: it is only what you see.
 
 ## Keeping the secret
 
@@ -55,7 +92,7 @@ from that, as they could from the saved game.
 - `src/view/trees.ts` stands up to 36,000 trees on the nearest shore, each a flat picture turned to face you. Further inland, woods are only
   a pattern on the ground.
 - To take pictures on a computer without a graphics chip, add `?ease=1` to the address for full detail, however slow.
-- `src/view/waves.ts` adds seven waves together. The ship rides the same waves that are drawn.
+- `src/view/waves.ts` adds twelve waves together, and `src/view/float.ts` moves the ship on the same waves that are drawn.
 - `src/view/boat.ts` builds the ship from the sizes in `src/view/builds.ts`, and builds her again when the sails, the wind, the crew,
   the cargo or the damage change.
 - Slow machines get less detail, as with the Earth at the end. People who ask their computer for less movement get a still picture.

@@ -23,3 +23,4 @@ Added since:
 - **Ten more cards**, and real pay for the crew, from reading the whole journal of 1492. Done.
 - **Real-looking land**: photographed ground, woods and beaches. Done.
 - **Going to the ship by itself** for landfalls and storms. Done.
+- **A sea and ships that move by real sums**: waves from the recorded wind, and hulls that float by their own weight and shape. Done.

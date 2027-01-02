@@ -92,7 +92,7 @@ describe('wind', () => {
       }
   });
   it('will not let a ship sail into it', () => {
-    const wind = { from: 60, strength: 0.6, kind: 'fair' } as const;
+    const wind = { from: 60, strength: 0.6, metres: 6, kind: 'fair' } as const;
     expect(drive(60, wind)).toBeLessThan(0.1);
     expect(drive(200, wind)).toBeGreaterThan(0.8);
   });

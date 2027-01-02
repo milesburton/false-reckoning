@@ -6,28 +6,73 @@ export interface Wave {
   readonly length: number;
   readonly height: number;
 }
-const LENGTHS = [
-  { length: 97, aside: 9, share: 0.5 },
-  { length: 61, aside: -21, share: 0.34 },
-  { length: 41, aside: 33, share: 0.22 },
-  { length: 26, aside: -38, share: 0.14 },
-  { length: 17, aside: 17, share: 0.09 },
-  { length: 10.5, aside: -55, share: 0.05 },
-  { length: 6.7, aside: 48, share: 0.028 },
-] as const;
-export const WAVES = LENGTHS.length;
+export interface Swell {
+  readonly from: number;
+  /** Metres from trough to crest. */
+  readonly height: number;
+}
+export const GRAVITY = 9.81;
+const TURN = 2 * Math.PI;
 
-/** The sea raised by a wind. A swell is always left over from somewhere else. */
-export const wavesFor = (from: number, strength: number, storm: boolean): readonly Wave[] => {
-  const size = 0.3 + 2.3 * strength ** 1.5 * (storm ? 1.35 : 1);
-  return LENGTHS.map(({ length, aside, share }) => {
-    const to = ((from + 180 + aside) * Math.PI) / 180;
-    return { way: [Math.sin(to), -Math.cos(to)], length, height: size * share };
-  });
+/** Metres of open water the wind has had to work on. A whole weather system is about this wide. */
+const FETCH = 500_000;
+/** Height of the highest third of the waves, and seconds between the largest: see docs/.../reference/sea.md. */
+export const seaFor = (metres: number): { readonly height: number; readonly period: number } => {
+  const u = Math.max(0.5, metres);
+  const reach = (GRAVITY * FETCH) / u ** 2;
+  return {
+    height: (u ** 2 / GRAVITY) * Math.min(0.243, 0.0016 * Math.sqrt(reach)),
+    period: (u / GRAVITY) * Math.min(8.134, 0.286 * Math.cbrt(reach)),
+  };
+};
+/** The share of the sea that is white with breaking waves. */
+export const whiteFor = (metres: number): number => Math.min(0.4, 2.95e-6 * metres ** 3.52);
+
+/** The wind's own waves, sorted by how quick they are next to the largest. Each stands for all those between two edges. */
+const QUICK = [
+  { to: 0.86, mid: 0.8, aside: 6 },
+  { to: 0.97, mid: 0.92, aside: -9 },
+  { to: 1.08, mid: 1.02, aside: 14 },
+  { to: 1.22, mid: 1.15, aside: -21 },
+  { to: 1.42, mid: 1.31, aside: 24 },
+  { to: 1.72, mid: 1.56, aside: -33 },
+  { to: 2.2, mid: 1.93, aside: 38 },
+  { to: 3, mid: 2.55, aside: -47 },
+  { to: 4.2, mid: 3.5, aside: 41 },
+  { to: Number.POSITIVE_INFINITY, mid: 5, aside: -12 },
+] as const;
+/** A swell has nearly one length, and two of those beat together in sets. */
+const ROLLERS = [
+  { seconds: 11.5, aside: 0, share: 0.8 },
+  { seconds: 10.1, aside: 11, share: 0.6 },
+] as const;
+export const WAVES = QUICK.length + ROLLERS.length;
+
+const lengthOf = (seconds: number): number => (GRAVITY * seconds ** 2) / TURN;
+/** The share of a full sea's energy in waves slower than this, by Pierson and Moskowitz. */
+const slower = (quick: number): number => (quick === 0 ? 0 : Math.exp(-1.25 / quick ** 4));
+const wayFrom = (from: number, aside: number): readonly [number, number] => {
+  const to = ((from + 180 + aside) * Math.PI) / 180;
+  return [Math.sin(to), -Math.cos(to)];
 };
 
-const GRAVITY = 9.81;
-const TURN = 2 * Math.PI;
+/** The sea raised by a wind of so many metres a second, over a swell from somewhere else. */
+export const wavesFor = (from: number, metres: number, swell: Swell): readonly Wave[] => {
+  const { height, period } = seaFor(metres);
+  return [
+    ...QUICK.map(({ to, mid, aside }, i) => ({
+      way: wayFrom(from, aside),
+      length: lengthOf(period / mid),
+      height: (height / 4) * Math.sqrt(2 * (slower(to) - slower(QUICK[i - 1]?.to ?? 0))),
+    })),
+    ...ROLLERS.map(({ seconds, aside, share }) => ({
+      way: wayFrom(swell.from, aside),
+      length: lengthOf(seconds),
+      height: (swell.height / 2) * share * Math.SQRT1_2,
+    })),
+  ];
+};
+
 /** Moves each wave on by some seconds, seen from a ship moving at so many metres a second east and south. */
 export const rolled = (
   phases: readonly number[],
@@ -57,26 +102,11 @@ export const seaAt = (
     0,
   );
 
-export interface Pose {
-  readonly rise: number;
-  /** Radians, bow up and starboard side down. */
-  readonly pitch: number;
-  readonly roll: number;
-}
-/** How she sits on the sea. She is long and heavy, so she follows only part of it. */
-export const poseOn = (
-  waves: readonly Wave[],
-  phases: readonly number[],
-  course: number,
-  heel: number,
-): Pose => {
-  const [s, c] = [Math.sin((course * Math.PI) / 180), Math.cos((course * Math.PI) / 180)];
-  const at = (ahead: number, right: number) =>
-    seaAt(waves, phases, s * ahead + c * right, -c * ahead + s * right);
-  const [bow, stern, port, starboard] = [at(8, 0), at(-8, 0), at(0, -4), at(0, 4)];
-  return {
-    rise: (bow + stern + port + starboard) / 5,
-    pitch: Math.atan2(bow - stern, 16) * 0.7,
-    roll: Math.atan2(port - starboard, 8) * 0.55 + heel,
-  };
+/** How far the sea usually is from its middle height: a quarter of the height of the large waves. */
+export const unevenness = (waves: readonly Wave[]): number =>
+  Math.sqrt(waves.reduce((sum, { height }) => sum + height ** 2 / 2, 0));
+/** How many times its usual unevenness a sea must rise for a share of it to be higher (Abramowitz and Stegun 26.2.22). */
+export const rarely = (share: number): number => {
+  const t = Math.sqrt(-2 * Math.log(Math.max(1e-9, Math.min(0.5, share))));
+  return t - (2.30753 + 0.27061 * t) / (1 + 0.99229 * t + 0.04481 * t * t);
 };

@@ -268,7 +268,8 @@ const watching = (): Eye => {
   const land = lookout.seen;
   if (land && land !== 'waiting' && Number.isFinite(land.nearest.miles))
     return { ...ASTERN, facing: land.nearest.bearing };
-  return { ...ASTERN, facing: turn(voyage.course + 38) };
+  const low = known(voyage).wind.kind === 'storm' ? { down: -1, away: 48 } : {};
+  return { ...ASTERN, ...low, facing: turn(voyage.course + 38) };
 };
 const eyeNow = (): Eye => page.eyeing ?? page.eye ?? watching();
 const gaze = (eye: Eye): void => {
@@ -694,6 +695,7 @@ const drawSea = (seconds: number): void => {
   const scene: Scene = {
     course: voyage.course,
     wind: view.wind,
+    ...(view.swell === undefined ? {} : { swell: view.swell }),
     rig: {
       ship: voyage.ship,
       canvas: voyage.canvas,

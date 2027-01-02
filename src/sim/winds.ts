@@ -11,6 +11,8 @@ export interface Wind {
   /** 0 is a flat calm, 1 is a gale. */
   readonly strength: number;
   readonly kind: 'calm' | 'fair' | 'storm';
+  /** Metres a second, for the height of the sea: the day's average, or its strongest in a storm. */
+  readonly metres: number;
   /** The share of the sky covered, and millimetres of rain, where they were recorded. */
   readonly cloud?: number;
   readonly rain?: number;
@@ -71,6 +73,7 @@ const recordedWind = (year: number, date: number, at: Place): Wind => {
     from: fromOf(east, north),
     strength: storm ? 1 : strength,
     kind: storm ? 'storm' : strength < CALM ? 'calm' : 'fair',
+    metres: storm ? height : Math.hypot(east, north),
     cloud,
     rain,
   };
@@ -89,6 +92,7 @@ const averageWind = (seed: number, date: number, at: Place): Wind => {
     from: fromOf(east, north),
     strength: storm ? 1 : strength,
     kind: storm ? 'storm' : strength < CALM ? 'calm' : 'fair',
+    metres: storm ? STORM + 2 : strength * GALE,
   };
 };
 const GUST = 3;

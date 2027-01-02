@@ -56,8 +56,9 @@ describe('recorded weather', () => {
   });
   it('hides the stars behind cloud', () => {
     const nights = (cloud: number, pilot: boolean) =>
-      days(0, 200).filter((day) => clearNight(3, day, { from: 0, strength: 0.5, kind: 'fair', cloud }, pilot))
-        .length;
+      days(0, 200).filter((day) =>
+        clearNight(3, day, { from: 0, strength: 0.5, metres: 5, kind: 'fair', cloud }, pilot),
+      ).length;
     expect(nights(1, true)).toBe(0);
     expect(nights(0, false)).toBe(200);
     expect(nights(0.5, true)).toBeGreaterThan(nights(0.5, false));
