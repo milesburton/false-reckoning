@@ -15,7 +15,7 @@ import { known, revealed } from './sim/known.ts';
 import { type Outlook, outlook } from './sim/outlook.ts';
 import { roomLeft } from './sim/ship.ts';
 import { landedOn } from './sim/shores.ts';
-import { courseTo, shift, turn } from './sim/sphere.ts';
+import { angleBetween, courseTo, shift, turn } from './sim/sphere.ts';
 import type { Command, Voyage } from './sim/types.ts';
 import { advanceDay, createVoyage, playDay } from './sim/voyage.ts';
 import { createSaves } from './storage.ts';
@@ -38,6 +38,7 @@ import {
 import { EASIEST, FULL, paced } from './view/pace.ts';
 import { drawRibbon } from './view/ribbon.ts';
 import { createSea, type Scene, type Sea } from './view/sea.ts';
+import { sunFor } from './view/skies.ts';
 import { AT_HOME, chosen, visited } from './view/visit.ts';
 import { fetchWeather } from './weather.ts';
 
@@ -89,6 +90,8 @@ const ASTERN: Eye = { facing: 0, down: -4, away: 44 };
 const page = {
   /** Looking from the ship and not at the chart. */
   aboard: !asked && saves.aboard(),
+  /** Whether the ship and the sea move, if the player has said. */
+  moving: saves.moving(),
   /** The view of the ship on screen, and the one chosen by hand. */
   eye: undefined as Eye | undefined,
   eyeing: undefined as Eye | undefined,
@@ -209,6 +212,9 @@ const begin = async (auto: boolean): Promise<void> => {
     visit: AT_HOME,
   });
 };
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** The ship and the sea keep still if the device asks for it, unless the player has chosen for themselves. */
+const isStill = (): boolean => !(page.moving ?? !calm.matches);
 /** The sea is got ready when it is first looked at. */
 const water = { sea: undefined as Sea | undefined, failed: false };
 const isAboard = (): boolean => page.aboard && page.started && !page.voyage.ended && !water.failed;
@@ -269,7 +275,11 @@ const watching = (): Eye => {
   if (land && land !== 'waiting' && Number.isFinite(land.nearest.miles))
     return { ...ASTERN, facing: land.nearest.bearing };
   const low = known(voyage).wind.kind === 'storm' ? { away: 40 } : {};
-  return { ...ASTERN, ...low, facing: turn(voyage.course + 38) };
+  // From whichever side of the wake has the sun more behind the eye.
+  const sun = sunFor(known(voyage));
+  const sides = [38, -38].map((side) => turn(voyage.course + side));
+  const facing = sides.reduce((a, b) => (angleBetween(b, sun) > angleBetween(a, sun) + 5 ? b : a));
+  return { ...ASTERN, ...low, facing };
 };
 const eyeNow = (): Eye => page.eyeing ?? page.eye ?? watching();
 const gaze = (eye: Eye): void => {
@@ -346,6 +356,11 @@ const ask = (request: Ask): void => {
     case 'from-ship':
     case 'from-above':
       goAboard(request.ask === 'from-ship');
+      return;
+    case 'moving':
+    case 'still':
+      page.moving = request.ask === 'moving';
+      saves.saveMoving(page.moving);
       return;
     case 'closer':
     case 'further':
@@ -583,6 +598,7 @@ const draw = (): void => {
       (isAboard() ? page.eyeing : page.chosen) !== undefined,
       voyage.ended && extras.earth ? page.satellite : undefined,
       started && !voyage.ended && !water.failed ? isAboard() : undefined,
+      isStill(),
     ),
   );
   const says = !started
@@ -646,7 +662,6 @@ const revealAt = (frame: Frame, ratio: number, seconds: number): Reveal | undefi
   };
 };
 
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const drawGlobe = (seconds: number): void => {
   const { voyage, room } = page;
   const wanted = page.chosen ?? following();
@@ -664,7 +679,7 @@ const drawGlobe = (seconds: number): void => {
   if (!isAboard()) document.body.dataset.ease = String(page.pace.ease);
   if (!isAboard())
     document.body.dataset.triangles = String(page.share > 0 ? (extras.earth?.triangles() ?? 0) : 0);
-  credit.hidden = page.share === 0 && !(isAboard() && lookout.seen);
+  credit.hidden = page.share === 0 && !isAboard();
   document.body.dataset.looking = page.camera.at.map((n) => n.toFixed(1)).join(' ');
 };
 
@@ -685,7 +700,7 @@ const drawSea = (seconds: number): void => {
   const land = landInView();
   const wanted = page.eyeing ?? watching();
   const from = page.eye ?? wanted;
-  const share = calm.matches ? 1 : 1 - Math.exp(-seconds * 2.5);
+  const share = isStill() ? 1 : 1 - Math.exp(-seconds * 2.5);
   page.eye = settled({
     facing: from.facing + (turn(wanted.facing - from.facing + 180) - 180) * share,
     down: from.down + (wanted.down - from.down) * share,
@@ -696,6 +711,9 @@ const drawSea = (seconds: number): void => {
     course: voyage.course,
     wind: view.wind,
     ...(view.swell === undefined ? {} : { swell: view.swell }),
+    clear: view.clear,
+    company: view.company,
+    light: view.light,
     rig: {
       ship: voyage.ship,
       canvas: voyage.canvas,
@@ -710,7 +728,7 @@ const drawSea = (seconds: number): void => {
     width: seaRoom.width,
     height: seaRoom.height,
     ratio,
-    still: calm.matches,
+    still: isStill(),
   };
   // A machine without a graphics chip would freeze on a full picture, so it starts with the lightest.
   if (FIXED) page.seaPace = { ...FULL, ease: FIXED };
@@ -770,7 +788,7 @@ const tick = (now: number): void => {
     page.seaIdle += seconds;
     // A machine that cannot keep up even at the lowest detail gets a new picture twice a second.
     const due = page.seaPace.ease < EASIEST || page.seaIdle >= 0.5;
-    if (calm.matches ? page.moved : due) {
+    if (isStill() ? page.moved : due) {
       drawSea(page.seaIdle);
       page.seaIdle = 0;
       page.seaDrawn = true;

@@ -9,6 +9,7 @@ import { type Known, known } from './known.ts';
 import { isHome, isLand, isNew, landAround, landNear, onChart } from './land.ts';
 import { withLog } from './log.ts';
 import { feel, stir, TALES } from './mood.ts';
+import { milesSeen } from './murk.ts';
 import { brew } from './mutiny.ts';
 import { hash } from './random.ts';
 import { certain, clearNight, doubt, reckon, takeSight } from './reckoning.ts';
@@ -88,9 +89,9 @@ const buried = (voyage: Voyage, { id, name }: Sailor, cause: Cause): Voyage => {
 };
 
 const HARBOUR = 28;
-const sightFrom = (at: Place): Sight | undefined => {
+const sightFrom = (at: Place, clear: number): Sight | undefined => {
   const town = TOWN_IDS.find((id) => milesBetween(at, PLACES[id].at) < HARBOUR);
-  const bearings = landAround(at);
+  const bearings = landAround(at, clear);
   if (!town && bearings.length === 0) return undefined;
   const shore = isHome(at) ? 'home' : isNew(at) ? 'new' : 'old';
   return { shore, bearings, ...(town ? { town } : {}) };
@@ -109,12 +110,13 @@ const runOf = (voyage: Voyage, wind: Wind): Run => {
   const miles = milesFor(voyage, voyage.course, wind) / STEPS;
   const [up, across] = along(voyage.course, miles);
   const [setNorth, setEast] = currentAt(voyage.truth);
+  const clear = milesSeen(voyage.seed, voyage.leaves + voyage.day, voyage.truth, wind);
   const start: Run = { at: voyage.truth, sight: voyage.sight, miles: 0, state: 'sailing' };
   return Array.from({ length: STEPS }).reduce<Run>((run) => {
     if (run.state !== 'sailing') return run;
     const at = shift(run.at, up + setNorth / STEPS, across + setEast / STEPS);
     if (isLand(at) || !onChart(at)) return { ...run, state: 'barred' };
-    const sight = sightFrom(at);
+    const sight = sightFrom(at, clear);
     const fresh = sight && (!run.sight || (sight.town && sight.town !== run.sight.town));
     return { at, sight, miles: run.miles + miles, state: fresh ? 'raised' : 'sailing' };
   }, start);

@@ -116,6 +116,12 @@ describe('the saved atlas', () => {
     expect(saves.loadAtlas()).toBeUndefined();
     expect(saves.saveAtlas(atlas)).toBe(true);
     expect(saves.loadAtlas()).toEqual(atlas);
+    // Until the player says, the device decides whether the sea moves.
+    expect(saves.moving()).toBeUndefined();
+    for (const moving of [true, false]) {
+      saves.saveMoving(moving);
+      expect(saves.moving()).toBe(moving);
+    }
   });
   it('is not loaded when damaged', () => {
     for (const text of ['', '{"version":1,"atlas":{}}', serialiseAtlas(atlas).replace('"weight"', '"wait"')])

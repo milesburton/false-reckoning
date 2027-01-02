@@ -98,6 +98,9 @@ body[data-ended]:not([data-ended=""]) #log {
 #credit {
   bottom: 34px;
 }
+#credit a {
+  color: inherit;
+}
 h1,
 h2,
 h3 {

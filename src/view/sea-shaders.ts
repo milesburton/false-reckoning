@@ -1,5 +1,6 @@
 import { FURTHEST, RINGS, SPOKES } from '../sim/outlook.ts';
 import { CHOPS, TILES } from './chop.ts';
+import { BONE_COUNT } from './crew.ts';
 import { BRIGHTEST, SKY_BEND } from './skies.ts';
 import { KINDS, SHAPES } from './trees.ts';
 import { WAVES } from './waves.ts';
@@ -11,6 +12,9 @@ float realMiles(float drawn) { return drawn - 3.0 + sqrt((drawn - 3.0) * (drawn 
 `;
 /** Heights are a little more than life. */
 const TALLER = '1.4';
+
+/** Ice and ships on the water that it must mirror. */
+export const FLOATS = 6;
 
 /** Shared by everything: where the eye is, the light, and the colour of the sky in any direction. */
 const COMMON = `#version 300 es
@@ -28,11 +32,14 @@ uniform sampler2D skyA;
 uniform sampler2D skyB;
 uniform vec3 turned; // how far round each photograph is turned, and how much of the second shows
 uniform vec3 sunlit; // what the sun gives a surface that faces it
+uniform float wide_open; // how far the eye has opened for a dull day
 uniform vec3 skylit; // what the whole sky gives level ground
 uniform float cover;
 uniform float clear; // 0 while land is hidden in haze
 uniform float time;
 uniform vec2 drift;
+uniform float murk; // how much light a metre of fog or rain takes away
+uniform vec3 fogged; // the colour of the fog itself
 const float GLOBE = 7432800.0; // the Earth's radius, a little larger because air bends light
 const float FAR = 200000.0;
 float chance(vec2 p) {
@@ -68,19 +75,21 @@ vec3 skyAt(vec3 way, float blur) {
   float up = 1.0 - pow(clamp(asin(clamp(way.y, 0.0, 1.0)) / 1.5707963, 0.0, 1.0), ${SKY_BEND});
   float round_ = atan(way.x, -way.z) / 6.2831853;
   vec3 first = photographed(skyA, round_ + turned.x, up, blur);
-  return turned.z <= 0.0 ? first : mix(first, photographed(skyB, round_ + turned.y, up, blur), turned.z);
+  vec3 sky = turned.z <= 0.0 ? first : mix(first, photographed(skyB, round_ + turned.y, up, blur), turned.z);
+  // Fog lies in a layer, so more of it is in the way near the horizon than overhead.
+  return mix(fogged, sky, exp(-murk * 170.0 / (max(way.y, 0.0) + 0.02)));
 }
 vec3 skyAt(vec3 way) { return skyAt(way, 6.0); }
 vec3 hazed(vec3 colour, vec3 at, float reach) {
   vec3 way = at - eye;
   float far = length(way);
   vec3 level = normalize(vec3(way.x, max(way.y, 0.0) * 0.5, way.z));
-  float through = exp(-pow(far / mix(reach, reach * 0.12, gloom), 1.25));
+  float through = exp(-pow(far / mix(reach, reach * 0.12, gloom), 1.25) - murk * far);
   return mix(skyAt(level), colour, through);
 }
 /** Bright light rolls off towards white, as film does. */
 vec4 shown(vec3 c) {
-  c *= 0.92;
+  c *= wide_open;
   c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
   return vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
 }
@@ -103,11 +112,14 @@ uniform sampler2DShadow shadows;
 uniform mat4 lamp;
 float lightAt(vec3 at, float lift) {
   vec3 p = (lamp * vec4(at, 1.0)).xyz * 0.5 + 0.5;
-  if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 1.0;
+  // The lamp lights only so much round the ship, and its edge must not show.
+  vec2 side = abs(p.xy - 0.5) * 2.0;
+  float edge = max(max(side.x, side.y), abs(p.z - 0.5) * 2.0);
+  if (edge >= 1.0) return 1.0;
   float sum = 0.0;
   for (int i = 0; i < 4; i++)
     sum += texture(shadows, vec3(p.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.0011, p.z - lift));
-  return sum * 0.25;
+  return mix(sum * 0.25, 1.0, smoothstep(0.8, 1.0, edge));
 }
 `;
 
@@ -125,7 +137,7 @@ void main() {
   vec3 look = normalize(way);
   vec3 sky = skyAt(look, 0.0);
   float near = max(0.0, dot(look, sun));
-  sky += sunlit * (4.0 * smoothstep(0.99985, 0.99997, near) + 0.05 * pow(near, 400.0));
+  sky += sunlit * exp(-murk * 170.0 / (sun.y + 0.02)) * (4.0 * smoothstep(0.99985, 0.99997, near) + 0.05 * pow(near, 400.0));
   colour = shown(sky);
 }`;
 
@@ -199,6 +211,10 @@ uniform vec2 course; // east and south
 uniform float pace;
 uniform vec2 rise; // how far the ship has risen, and half her length
 uniform vec3 plan; // half her width, how round her bow is, and how wide her stern
+uniform int floatCount;
+uniform vec4 floats[${FLOATS}]; // east, south, metres from the middle to the edge, and metres high
+uniform vec4 floated[${FLOATS}]; // the colour it is in the water, and 1 for ice
+uniform float weed;
 out vec4 colour;
 ${NEARER}
 float beam(float along) {
@@ -264,11 +280,33 @@ void main() {
     float t = -aside / (abs(across) < 0.001 ? 0.001 : across);
     vec3 hit = at + bounce * t;
     float place = dot(hit.xz, course) / rise.y;
-    float soft = 0.08 + rough;
+    // Small waves break up the edges of what they mirror.
+    place += (fine.x + fine.y) * 1.1;
+    float soft = 0.16 + rough * 1.6;
     float in_ = t > 0.0 ? smoothstep(1.0 + soft, 1.0 - soft, abs(place)) : 0.0;
     float up = hit.y - rise.x;
     mirrored = mix(mirrored, falls * vec3(0.07, 0.05, 0.035), in_ * smoothstep(3.4 + soft * 8.0, 2.6 - soft * 8.0, up));
     mirrored = mix(mirrored, falls * vec3(0.42, 0.39, 0.33), 0.45 * in_ * smoothstep(0.75, 0.55, abs(place)) * smoothstep(3.0, 5.0, up) * smoothstep(15.0, 11.0, up));
+  }
+
+  float melt = 0.0;
+  float surf_ = 0.0;
+  for (int i = 0; i < floatCount; i++) {
+    vec4 f = floats[i];
+    vec2 to = f.xy - at.xz;
+    float gap_ = length(to);
+    float away = dot(to, normalize(bounce.xz));
+    if (away > 0.0 && gap_ < f.w * 14.0 + f.z) {
+      float beside = abs(dot(to, vec2(-bounce.z, bounce.x)) / length(bounce.xz)) + (fine.x - fine.y) * away * 0.5;
+      float up = bounce.y / max(0.001, length(bounce.xz)) * away;
+      float soft = 0.12 + rough * 1.5;
+      float wide_ = f.z * (1.0 - 0.45 * clamp(up / f.w, 0.0, 1.0));
+      float seen = smoothstep(1.0 + soft, 1.0 - soft, beside / wide_) * smoothstep(1.0 + soft, 1.0 - soft, up / f.w);
+      mirrored = mix(mirrored, hazed(floated[i].rgb * falls, vec3(f.x, 0.0, f.y), 46000.0), seen * 0.85);
+    }
+    float shore = gap_ / f.z;
+    melt = max(melt, floated[i].w * smoothstep(1.55, 0.8, shore));
+    surf_ = max(surf_, smoothstep(f.z * 0.22 + 2.5, 0.0, abs(gap_ - f.z * 0.95)) * (0.25 + 0.75 * floated[i].w));
   }
 
   // Light that comes back up out of deep, clear water, and through the thin tops of waves.
@@ -277,8 +315,11 @@ void main() {
   float through = pow(max(0.0, dot(look, normalize(vec3(sun.x, 0.0, sun.z)))), 3.0);
   vec3 water = deep * falls + vec3(0.004, 0.022, 0.02) * lifted * (falls * 0.45 + light * through * 0.9) * smoothstep(0.05, 0.3, length(s));
 
+  // Ice goes on down under the water, and shines up through it.
+  water = mix(water, vec3(0.03, 0.21, 0.24) * falls, melt * 0.75);
+
   // Shallows over pale sand, and surf where the land begins.
-  float foam = 0.0;
+  float foam = surf_ * (0.25 + 0.75 * noise(moving / 5.0 + time * 0.3)) * smoothstep(1.0, 9.0, wind);
   float holes = texture(lace, moving / 7.3).r * 0.6 + texture(lace, over / 2.9).r * 0.4;
   if (land) {
     float miles = realMiles(length(at.xz) / 1852.0);
@@ -326,6 +367,17 @@ void main() {
     }
   }
   foam = clamp(foam, 0.0, 1.0);
+  // Floating weed gathers in long lines down the wind, and lies in rafts where there is most.
+  if (weed > 0.0 && far < 3000.0) {
+    vec2 lined = vec2(dot(moving, down) / 95.0, dot(moving, vec2(-down.y, down.x)) / 17.0);
+    float raft = layers(lined) * 0.62 + layers(moving / 7.0 + 31.0) * 0.38;
+    float thick = smoothstep(0.73 - 0.25 * weed, 0.79 - 0.25 * weed, raft);
+    float sprigs = texture(lace, moving / 1.9).r * 0.55 + texture(lace, over / 0.83).r * 0.45;
+    float close_ = smoothstep(160.0, 30.0, far);
+    float here = thick * mix(0.72, smoothstep(0.3, 0.52, sprigs + thick * 0.16), close_) * (1.0 - foam * 0.7);
+    vec3 plant = mix(vec3(0.19, 0.105, 0.022), vec3(0.36, 0.235, 0.05), sprigs) * (0.6 + 0.7 * noise(moving * 1.7));
+    all = mix(all, plant * falls * 1.1 + mirrored * 0.02, here * 0.92);
+  }
   // Thin foam is lace, and thick foam is white nearly all over. Far off only its average is seen.
   float torn = smoothstep(1.0 - foam, 1.25 - foam * 0.75, holes + 0.12);
   float white = mix(torn, foam, smoothstep(60.0, 500.0, far)) * smoothstep(0.0, 0.08, foam);
@@ -527,14 +579,22 @@ void main() {
   colour = vec4(shown(mix(skyAt(level), hazed(all, at, 34000.0), clear)).rgb, min(1.0, leaf.a * 1.35));
 }`;
 
-export const SHIP_VERTEX = `${COMMON}
+const body = (bends: boolean) => `${COMMON}
 ${PLACED}
 in vec3 corner;
 in vec3 faced;
 in vec3 dyed;
 in vec3 grained;
+${
+  bends
+    ? `in vec3 bone;
+uniform vec4 bones[${BONE_COUNT * 3}];
+uniform vec3 garb[5];`
+    : ''
+}
 uniform mat3 hull;
-uniform float rises;
+uniform vec3 stands; // where its middle is
+uniform vec3 flaps; // how far on a wing or a tail is in its beat, how far it goes, and 1 for a wing or 2 for a tail
 uniform mat4 lamp;
 uniform bool casting;
 out vec3 at;
@@ -544,19 +604,51 @@ out vec3 grain;
 out vec3 aboard;
 void main() {
   vec3 spot = corner;
-  // Cloth shivers a little.
-  if (grained.z > 2.5) spot += faced * 0.05 * sin(time * 5.0 + corner.y * 1.7 + corner.z * 2.1);
-  at = hull * spot + vec3(0.0, rises, 0.0);
-  aboard = corner;
-  up = hull * faced;
+  vec3 way = faced;
   dye = dyed;
+${
+  bends
+    ? `
+  int a = int(bone.x + 0.5) * 3;
+  int b = int(bone.y + 0.5) * 3;
+  float part = bone.z / 255.0;
+  vec4 from = vec4(corner, 1.0);
+  spot = vec3(dot(bones[a], from), dot(bones[a + 1], from), dot(bones[a + 2], from)) * part
+    + vec3(dot(bones[b], from), dot(bones[b + 1], from), dot(bones[b + 2], from)) * (1.0 - part);
+  way = vec3(dot(bones[a].xyz, faced), dot(bones[a + 1].xyz, faced), dot(bones[a + 2].xyz, faced)) * part
+    + vec3(dot(bones[b].xyz, faced), dot(bones[b + 1].xyz, faced), dot(bones[b + 2].xyz, faced)) * (1.0 - part);
+  dye = garb[int(dyed.x + 0.5)];`
+    : `
+  // Cloth shivers a little.
+  if (grained.z > 2.5 && grained.z < 3.5) spot += faced * 0.05 * sin(time * 5.0 + corner.y * 1.7 + corner.z * 2.1);
+  if (flaps.z > 1.5) {
+    // A tail beats up and down, more towards its end.
+    float back = max(0.0, 1.5 - corner.x);
+    spot.y += flaps.y * back * back * 0.012 * sin(flaps.x - back * 0.35);
+  } else if (flaps.z > 0.5) {
+    // A wing bends at the wrist, and its tip comes after the rest.
+    float out_ = abs(corner.z);
+    float turn = flaps.y * sin(flaps.x) * smoothstep(0.04, 0.14, out_);
+    float tip = flaps.y * 0.9 * sin(flaps.x - 0.9) * smoothstep(0.25, 0.5, out_);
+    spot.y += sin(turn) * out_ + sin(tip) * max(0.0, out_ - 0.28);
+    spot.z *= cos(turn);
+  }`
+}
+  at = hull * spot + stands;
+  if (!casting) at.y -= drop(at.xz);
+  aboard = corner;
+  up = hull * way;
   grain = grained;
   gl_Position = casting ? lamp * vec4(at, 1.0) : placed(at);
 }`;
+export const SHIP_VERTEX = body(false);
+/** People, whose arms and legs bend. */
+export const CREW_VERTEX = body(true);
 export const SHIP = `${COMMON}
 ${SHADE}
 precision highp sampler2DArray;
 uniform sampler2DArray photos;
+uniform sampler2DArray art; // the pictures that came with a model
 in vec3 at;
 in vec3 up;
 in vec3 dye;
@@ -613,13 +705,35 @@ void main() {
     base *= mix(vec3(1.0), weave, 0.35 * smoothstep(70.0, 20.0, far));
     base *= mix(1.0, 0.72 + 0.28 * seam, fine) * (0.72 + 0.56 * layers(grain.xy * vec2(0.9, 0.35)));
     // Creases that run from the corners.
+    // A model's own cloth is seen from closer.
     height = 0.05 * layers(vec2(grain.x * 0.9 + grain.y * 0.25, grain.y * 0.3)) + 0.006 * seam;
     shine = 0.0;
+  } else if (made >= 10.0) {
+    vec3 seen = texture(art, vec3(grain.xy, made - 10.0)).rgb;
+    base = seen * dye;
+    height = dot(seen, vec3(0.3, 0.55, 0.15)) * 0.03 * smoothstep(60.0, 15.0, far);
+    shine = 0.08;
+  } else if (made == 4.0) {
+    // Ice: flat broken faces, snow on top, and old melted bands. Grain is metres round it, and up.
+    vec3 broken = normalize(cross(dFdx(at), dFdy(at)));
+    if (dot(broken, look) > 0.0) broken = -broken;
+    n = normalize(mix(n, broken, 0.35));
+    float runnel = layers(vec2(grain.x * 0.35, grain.y * 0.07));
+    float band = smoothstep(0.52, 0.66, noise(vec2(grain.y * 0.22 + grain.x * 0.03 + layers(grain.xy * 0.05) * 2.0, 3.0)));
+    float snow = smoothstep(0.5, 0.8, n.y + (layers(aboard.xz * 0.3) - 0.5) * 0.5);
+    vec3 firn = mix(vec3(0.62, 0.7, 0.745), vec3(0.79, 0.84, 0.865), runnel);
+    base = mix(mix(firn, vec3(0.36, 0.55, 0.65), band * 0.4), vec3(0.88, 0.91, 0.94), snow);
+    float foot = smoothstep(2.6, 0.5, at.y + noise(grain.xy * vec2(0.2, 0.1)) * 1.2);
+    base = mix(base, vec3(0.2, 0.44, 0.5), foot * 0.7);
+    height = 0.5 * layers(grain.xy * vec2(0.22, 0.12)) + 0.12 * layers(aboard.xz * 1.1 + grain.y);
+    shine = 0.25 + 0.5 * foot;
+  } else if (made >= 5.0) {
+    shine = made == 5.0 ? 0.55 : 0.05;
   } else {
     base *= mix(vec3(1.0), worn(4.0, vec2(grain.x * 0.5, grain.y * 0.3)), 0.6);
   }
   n = raised(n, height);
-  float wet = smoothstep(1.5, 0.3, at.y + 0.5 * noise(aboard.xz * vec2(1.3, 0.1) + time * 0.2)) * step(made, 1.5);
+  float wet = smoothstep(1.5, 0.3, at.y + 0.5 * noise(aboard.xz * vec2(1.3, 0.1) + time * 0.2)) * (made < 1.5 || made >= 10.0 ? 1.0 : 0.0);
   base *= mix(1.0, 0.42, wet);
   float shadow = lightAt(at + normalize(up) * sign(dot(up, -look)) * 0.06, 0.0012);
   float lit = max(0.0, dot(n, sun)) * shadow;
@@ -627,12 +741,17 @@ void main() {
   // Light from below is what the sea throws back.
   vec3 round_ = mix(skylight() * 0.16 + sunlight() * sun.y * 0.035, mix(over, skylight(), 0.5), smoothstep(-0.7, 0.8, n.y));
   // Less sky reaches the waist, the corners and the underside of things.
-  float deckward = made != 3.0 && abs(aboard.z) < 3.3 && aboard.y > 0.8 && aboard.y < 4.0 ? 0.55 + 0.25 * shadow : 1.0;
-  vec3 all = base * (sunlight() * lit + round_ * deckward);
+  float deckward = made < 2.5 && abs(aboard.z) < 3.3 && aboard.y > 0.8 && aboard.y < 4.0 ? 0.55 + 0.25 * shadow : 1.0;
+  // A model's pictures already have their own shade in them.
+  vec3 all = base * (sunlight() * lit + round_ * deckward * (made >= 10.0 ? 1.85 : 1.0));
   if (made == 3.0) {
     // Sunlight shows through a sail from behind, browner than it went in.
     float behind = max(0.0, dot(-n, sun)) * lightAt(at - n * 0.25, 0.0012);
     all += base * base * sunlight() * behind * 0.5;
+  }
+  if (made == 4.0) {
+    // Light goes into ice and comes out again blue, and its shadows are never dark.
+    all += vec3(0.05, 0.1, 0.125) * (skylight() * 0.45 + sunlight() * (0.1 + 0.25 * max(0.0, dot(-n, sun))));
   }
   vec3 bounce = reflect(look, n);
   float glass = 0.04 + 0.96 * pow(1.0 - max(0.0, dot(n, -look)), 5.0);
@@ -661,4 +780,36 @@ void main() {
   }
   float thick = clamp(sum, 0.0, 1.0) * 0.16 * wet;
   colour = vec4(vec3(0.6, 0.66, 0.72) * thick, thick);
+}`;
+
+/** Spray, and the breath of a whale: a soft cloud that always faces the eye. */
+export const PUFF_VERTEX = `${COMMON}
+${PLACED}
+in vec3 corner;
+uniform vec3 foot;
+uniform vec2 size;
+out vec2 on;
+out vec3 at;
+void main() {
+  on = vec2(corner.x, corner.y);
+  vec3 to = normalize(vec3(foot.x - eye.x, 0.0, foot.z - eye.z));
+  at = foot + vec3(-to.z, 0.0, to.x) * corner.x * size.x + vec3(0.0, corner.y * size.y, 0.0);
+  at.y -= drop(at.xz);
+  gl_Position = placed(at);
+}`;
+export const PUFF = `${COMMON}
+in vec2 on;
+in vec3 at;
+uniform vec3 foot;
+uniform float thick;
+out vec4 colour;
+void main() {
+  // Narrow at the bottom, and torn at the edges.
+  float wide = 0.25 + 0.75 * on.y;
+  float edge = length(vec2(on.x / wide, max(0.0, on.y - 0.55) * 2.2));
+  float torn = layers(vec2(on.x * 2.3, on.y * 2.6 - time * 0.7) + foot.xz * 0.13);
+  float a = smoothstep(1.0, 0.25, edge) * smoothstep(0.0, 0.08, on.y) * smoothstep(0.25, 0.7, torn + 0.25 * (1.0 - edge)) * thick;
+  a *= exp(-murk * length(at - eye));
+  vec3 lit = shown((sunlight() * 0.55 + skylight() * 0.9)).rgb;
+  colour = vec4(lit * a, a);
 }`;

@@ -7,7 +7,9 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 
 - The game goes to the ship by itself at a landfall and in a storm, and back to the chart afterwards. Go back to the chart
   yourself and it will not do so again on that voyage.
-- Drag to look round. Scroll or pinch to move closer or further off.
+- Drag to look round. Scroll or pinch to move closer or further off, near enough to watch the crew at work.
+- **Hold still** stops all movement, and **Set the sea moving** starts it. Until you choose, the game does what your device asks for:
+  if it is set to reduce motion, the ship keeps still.
 - Click the sea to steer that way. The strip along the top shows the course, the wind and where land lies.
 
 ## What is real
@@ -22,10 +24,13 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 | Height, length and direction of the waves, and how much of the sea is white | The day's recorded wind, by [the formulas below](#the-sea) |
 | Set of the sails, flag | The day's recorded wind |
 | How she rolls, pitches and leans | The size and shape of her hull, by [the sums below](#how-she-floats) |
-| The sky | Photographs of five real skies, chosen by the day's recorded cloud and storms |
+| The sky | Photographs of twelve real skies, chosen by the day's recorded cloud and storms |
 | Light and reflections | The same photographs |
 | Rain | The day's recorded weather |
-| Sails set, patches, new planks on the hull, casks and people on deck | The state of the ship |
+| Long swell | The strongest recorded wind within 550 miles |
+| Where there may be icebergs, fog and floating weed, and when | [Counts and reports](#what-else-is-out-there) of our own time |
+| The ships, the crew, whales and gulls | [Models made by other people](../credits/#models) |
+| Sails set, stains on the sails and the wood, and the number of people on deck | The state of the ship |
 
 ## What is made up
 
@@ -39,8 +44,10 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 - **Light.** The sun stands where it stood in the photograph, and never sets. A day in the game lasts three seconds, and a real sunrise
   every three seconds could not be watched. It does not show the time, the season or how far north you are.
 - **Which clouds.** They are real clouds, but photographed over land in our own time.
-- **Swell.** Every sea has 0.9 m of swell from the north-west. When the log speaks of a long swell, it is 2.4 m high and comes from the
-  bad weather. Nobody recorded these heights for the game.
+- **Height of the swell.** It is 0.38 of the height the sea would have under that distant wind. Nobody recorded swell for the game.
+- **Each iceberg, whale, ship and bird.** Chance decides, by place and season. They change nothing in the voyage.
+- **What the crew are doing.** They steer, keep watch, haul on ropes, walk about and scrub the deck, whatever the panel says of them.
+- **Gusts, banks of fog and passing showers** within a day.
 - **Shelter.** An anchorage gets half the wind and half the swell.
 - **Where she floats.** The game's own land is made of squares six miles across, so the view moves her a few miles off a beach,
   or in to an anchorage.
@@ -66,6 +73,27 @@ The wind is measured in metres a second, 10 m above the water. *u* is the wind a
 Ripples too small to have a shape are drawn into two squares that repeat, and grow rougher with the wind. What the water mirrors, and how the sun
 glitters on it, is averaged over the slopes too small to see, as in Bruneton, Neyret and Holzschuch (2010), *Real-time Realistic Ocean Lighting using Seamless Transitions from Geometry to BRDF*.
 
+## What else is out there
+
+| Seen | Where and when | Rests on |
+| --- | --- | --- |
+| Icebergs | Off Newfoundland and Labrador, most in April and May, and off Greenland all year | The [Ice Patrol's counts](https://apps.dtic.mil/sti/citations/ADA149595) south of 48° north, 1946 to 1982: 272 in February, 1,172 in March, 3,131 in April, 2,993 in May, 1,865 in June, 489 in July |
+| Fog | Anywhere, but worst off Newfoundland in July, with a light wind from the south | Up to 45% of ships' reports there in summer [tell of fog](https://escholarship.org/uc/item/7gj4s4k8) |
+| Floating weed | The [Sargasso Sea](https://en.wikipedia.org/wiki/Sargasso_Sea), 20 to 35° north and 40 to 70° west | In the journal, on 21 September 1492 weed covered the sea |
+| Whales, dolphins and birds | Anywhere, with more birds near land | The journal has whales and birds far out at sea |
+| Other ships | Only near the coasts and islands that Europe knew | Nobody from Europe is known to have sailed beyond them in those years |
+
+- The ice was counted in the twentieth century. Nobody counted it in the 1490s, when it may have been different.
+- How often a whale, a ship or a bird comes by is a guess.
+- The shapes of icebergs are made up: flat-topped, blocky or worn to peaks, 9 to 46 m high.
+
+### How far the lookout sees
+
+- In clear air, a low coast is seen from 22 miles.
+- The high islands that Europe already knew, such as Tenerife and Madeira, are seen from 42 miles. No other mountain is, because that
+  would change how hard the new land is to find.
+- Haze and rain shorten this. In fog the lookout sees less than 2 miles, but hears the surf at 7.
+
 ## How she floats
 
 Each ship is a weight on springs, and the springs are the water.
@@ -73,6 +101,7 @@ Each ship is a weight on springs, and the springs are the water.
 - Her weight, stiffness and time to roll come from her length, width and depth in `src/view/builds.ts`. The time to roll uses the
   [usual formula](https://en.wikipedia.org/wiki/Metacentric_height#GM_and_rolling_period).
 - The wide-bodied nao takes nearly 8 seconds to roll, and the others about 5.
+- With the sea on her side she usually rolls 5 to 9 degrees each way in a fresh wind. In a gale the nao can reach 24, and the others 13 to 15.
 - Waves much shorter than she is hardly move her. Waves that keep time with her roll make it grow.
 - The wind leans her over by the area and height of her sails. Crews take in sail as it gets up.
 - Eating the stores leaves her a little less steady.
@@ -99,9 +128,12 @@ from that, as they could from the saved game.
   a pattern on the ground.
 - To take pictures on a computer without a graphics chip, add `?ease=1` to the address for full detail, however slow.
 - `src/view/waves.ts` adds twelve waves together, and `src/view/float.ts` moves the ship on the same waves that are drawn.
-- `src/view/boat.ts` builds the ship from the sizes in `src/view/builds.ts`, and builds her again when the sails, the wind, the crew,
-  the cargo or the damage change.
+- `src/view/models.ts` fetches the model of a ship, swings her yards and furls her sails. Until it arrives, or if it never does,
+  `src/view/boat.ts` draws a simpler ship from the sizes in `src/view/builds.ts`. Those sizes also decide how she floats.
+- `tools/fetch-models.ts` finds the clear strips of deck on each model, and `src/view/crew.ts` walks people along them. Each has 16 joints.
+- `src/sim/company.ts` decides what is out there, and `src/view/company.ts` moves it. `src/view/beasts.ts` makes the icebergs, the dolphins
+  and the small birds.
 - `src/view/chop.ts` makes the ripples and the lace of the foam. `src/view/skies.ts` lists the skies, and `node tools/fetch-skies.ts` makes their files
   again from about 320 MB of originals.
-- Slow machines get less detail, as with the Earth at the end. People who ask their computer for less movement get a still picture.
+- Slow machines get less detail, as with the Earth at the end. People who ask their computer for less movement get a still picture, unless they choose otherwise.
 - `node tools/fetch-relief.ts` makes the land files again. It downloads about 1 GB.

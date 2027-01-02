@@ -1,9 +1,14 @@
 import rings from '../content/land.json' with { type: 'json' };
 import type { Place } from '../content/places.ts';
-import { along, shift } from './sphere.ts';
+import { along, angleBetween, courseTo, milesBetween, shift } from './sphere.ts';
 
 /** Land outlines: longitude and latitude in hundredths of a degree, one after the other. */
-export const LAND: readonly (readonly number[])[] = rings;
+export const LAND: readonly (readonly number[])[] = [
+  ...rings,
+  // Islands too small for the map we use, and known to Portugal since 1418 and 1438: Porto Santo and the Savage Islands.
+  [-1641, 3303, -1635, 3302, -1628, 3306, -1630, 3311, -1637, 3310],
+  [-1588, 3013, -1585, 3013, -1585, 3016, -1588, 3016],
+];
 
 /** The Atlantic, cut into squares a tenth of a degree across, because asking each outline is slow. */
 export const EDGE = { west: -100, east: 20, south: -40, north: 66 } as const;
@@ -61,14 +66,36 @@ export const onChart = ([lat, lon]: Place): boolean =>
 export const IN_SIGHT = 22;
 const LOOKS = Array.from({ length: 16 }, (_, i) => i * 22.5);
 
-/** Directions in which land can be seen. */
-export const landAround = (at: Place): readonly number[] =>
-  LOOKS.filter((bearing) =>
-    [7, 14, IN_SIGHT].some((miles) => {
-      const [north, east] = along(bearing, miles);
-      return isLand(shift(at, north, east));
-    }),
+/** The high islands Europe knew, which stand above the horizon long before any beach does. Metres are in the docs. */
+const PEAKS: readonly Place[] = [
+  [28.27, -16.64],
+  [28.75, -17.88],
+  [27.96, -15.57],
+  [32.76, -16.94],
+  [38.47, -28.4],
+  [14.95, -24.34],
+  [17.06, -25.16],
+];
+/** Miles from which a mountain can be seen, if the air is clear enough. */
+const PEAK_IN_SIGHT = 42;
+/** Fog hides land until a ship is nearly on it, but the lookout still hears the surf. */
+const HEARD = 7;
+
+/** Directions in which land can be seen, when the air lets anybody see so many miles. */
+export const landAround = (at: Place, clear = Number.POSITIVE_INFINITY): readonly number[] => {
+  const peaks = PEAKS.filter((peak) => milesBetween(at, peak) < Math.min(PEAK_IN_SIGHT, clear)).map((peak) =>
+    courseTo(at, peak),
   );
+  return LOOKS.filter(
+    (look) =>
+      peaks.some((bearing) => angleBetween(bearing, look) <= 11.25) ||
+      [HEARD, 14, IN_SIGHT].some((miles) => {
+        if (miles > Math.max(HEARD, clear)) return false;
+        const [north, east] = along(look, miles);
+        return isLand(shift(at, north, east));
+      }),
+  );
+};
 
 const FLIGHT = [60, 110, 160, 210];
 /** The way to the nearest unknown land that birds might have come from. */

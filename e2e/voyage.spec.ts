@@ -159,7 +159,7 @@ test('the end is told on the satellite picture, and the old chart comes back on 
   await page.waitForSelector('body[data-ended="home"]', { timeout: 90_000 });
   await press(page, 'Automatic');
   await expect.poll(() => shown(page), { timeout: 30_000 }).toBe('1.0 1.0');
-  await expect(page.locator('#credit')).toHaveText('Picture: NASA Earth Observatory. Heights: NOAA');
+  await expect(page.locator('#credit')).toContainText('Picture: NASA Earth Observatory. Heights: NOAA');
   await expect(page.locator('#panel')).toContainText('what is now');
   await press(page, 'Old chart');
   await expect.poll(() => shown(page)).toBe('0.0 1.0');
@@ -199,6 +199,9 @@ test('the view from the ship: look round, steer by it, and go back to the chart'
   await expect.poll(async () => Math.abs((await facing()) - before), { timeout: 20_000 }).toBeGreaterThan(10);
   await page.mouse.click(x, y);
   await expect(page.locator('#panel')).toContainText('Course:');
+  await press(page, 'Hold still');
+  await press(page, 'Set the sea moving');
+  await expect(page.getByRole('button', { name: 'Hold still' })).toBeVisible();
   await press(page, 'The chart');
   await expect(page.locator('#sea')).toBeHidden();
   await expect(page.getByRole('button', { name: 'See from the ship' })).toBeVisible();

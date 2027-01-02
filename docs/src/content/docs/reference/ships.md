@@ -3,14 +3,15 @@ title: The four ships
 description: What each ship looks like, what that rests on, and what is guessed.
 ---
 
-The ship you are offered is one of four. Each now has her own hull, masts and sails.
+The ship you are offered is one of four. Each is drawn from [a model somebody else made](../credits/#models), so what you see is that
+person's idea of such a ship. How she sails and floats comes from the sizes below.
 
 | Ship | Drawn as | Size, and where it comes from |
 | --- | --- | --- |
-| Plain | A three-masted caravel: square sails on two masts, a lateen astern | 17 m by 5.4 m, estimated for the *Pinta* |
-| Roomy | A small nao: rounder, with high ends, a topsail and a sail under the bowsprit | 19 m by 5.7 m. The *Santa María* is estimated at 19 m by 5.5 m |
-| Quick | A caravel with lateen sails on three masts, long and low | 16.4 m by 4.6 m, from a length of about 3.5 times the width |
-| Old | A four-masted caravel, grey and patched | 15.4 m by 5 m. The *Niña* is estimated at 15.24 m by 4.85 m |
+| Plain | A caravel with a square mainsail and a lateen astern | 17 m by 5.4 m, estimated for the *Pinta* |
+| Roomy | The *Santa María*, a small nao: high ends, a topsail and a sail under the bowsprit | 19 m by 5.7 m. The *Santa María* is estimated at 19 m by 5.5 m |
+| Quick | The *Niña* with two large lateen sails | 16.4 m by 4.6 m, from a length of about 3.5 times the width |
+| Old | The *Victoria*, which went round the world with Magellan's men thirty years later: three masts, baskets for lookouts | 15.4 m by 5 m. The *Niña* is estimated at 15.24 m by 4.85 m |
 
 Lengths are on deck, without the bowsprit. A **lateen** is a three-cornered sail on a slanting yard.
 
@@ -32,11 +33,13 @@ The journal is quoted from [*The Northmen, Columbus and Cabot*](https://www.gute
 [the history](../history/). The other quotations are from Wikipedia, read on 2 January 2027. The ratio of 3.5 to 1 is marked there as
 needing a source.
 
-## What is guessed
+## What is guessed or wrong
 
-- Heights of decks and masts, the cut of the sails, the lookout's basket, and how yards swing.
-- Colours. No source was found for paint, so there is none: only wood, tar and canvas.
-- What an old ship looked like. The grey wood, drooping ends and sewn patches are there to tell her apart.
+- Heights of decks and masts, the cut of the sails, the baskets, how yards swing, and the guns.
+- The *Victoria* is later than the 1490s, and no model was found that fits the old ship better.
+- Two of the models had steering wheels, which ships did not have for another two hundred years. They are taken out, and the helmsman
+  stands where the tiller would be.
+- The models' sizes are close to the table, not the same. Masts and sails on the quick and old ships differ from those that the sums use.
 - That the lateen ship was the quickest, and lies closest to the wind. In the game that comes from her long, narrow hull and not from
   her sails. It is often said that lateen sails point closer to the wind, but
   [Wikipedia](https://en.wikipedia.org/wiki/Lateen) calls that "a widespread misconception": a study of the two rigs found
@@ -44,6 +47,6 @@ needing a source.
 
 ## What changes during a voyage
 
-- New planks appear on the hull as it is damaged, and patches on the sails as they wear.
-- Casks stand on deck when the hold is full, and go as the stores are eaten.
-- In a storm under easy sail, one small sail is left up.
+- The hull darkens as it is damaged, and the sails grow stained as they wear.
+- Yards swing with the wind. Sails are furled at anchor.
+- In a storm one small sail at most is left up.

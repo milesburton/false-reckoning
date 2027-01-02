@@ -9,7 +9,7 @@ you think you are.
 
 **Status:** all seven stages are built, but it has not been tried on a real phone. Play a whole voyage by hand, or watch an
 automatic captain, on an old chart wrapped round a globe or from beside the ship on a 3D sea. The crew have tempers, wants,
-friends and enemies of their own, and may turn on you. A chart brought home helps the next voyage, mistakes and all. The weather is real,
+friends and enemies of their own, and may turn on you. They also work the ship, among icebergs, whales, weed and fog. A chart brought home helps the next voyage, mistakes and all. The weather is real,
 day by day, from a year you are told only at the end. Odds and prices are invented; the docs say which facts have sources. See the
 [roadmap](docs/src/content/docs/reference/roadmap.md).
 
@@ -23,4 +23,4 @@ npm run test:e2e   # browser test
 ```
 
 The code is MIT. Weather: contains modified Copernicus Climate Change Service information 2027 (ERA5).
-Neither the European Commission nor ECMWF is responsible for any use that may be made of it. All data sources are in [credits](docs/src/content/docs/reference/credits.md).
+Neither the European Commission nor ECMWF is responsible for any use that may be made of it. The ships, crew and animals are models by seven people, under CC BY 4.0. All sources are in [credits](docs/src/content/docs/reference/credits.md).

@@ -7,8 +7,8 @@ export interface Eye {
   /** Metres from the ship. */
   readonly away: number;
 }
-/** The middle of the view: about the height of her lower sails. */
-const AIM = 8;
+/** The middle of the view: about the height of her lower sails, or of her deck from close by. */
+const aimAt = (away: number): number => 3.6 + 4.4 * Math.min(1, Math.max(0, (away - 14) / 20));
 const LOWEST = 3;
 const RAD = Math.PI / 180;
 /** Degrees from the top of the picture to the bottom, and the least from side to side. */
@@ -16,9 +16,9 @@ const TALL = 42;
 const NARROW = 40;
 
 export const settled = ({ facing, down, away }: Eye): Eye => {
-  const far = Math.max(32, Math.min(260, away));
+  const far = Math.max(13, Math.min(260, away));
   // Never under the water, and never straight down.
-  const least = (Math.asin(Math.max(-1, (LOWEST - AIM) / far)) / RAD) * 0.95;
+  const least = (Math.asin(Math.max(-1, (LOWEST - aimAt(far)) / far)) / RAD) * 0.95;
   return { facing: ((facing % 360) + 360) % 360, down: Math.max(least, Math.min(55, down)), away: far };
 };
 
@@ -44,7 +44,7 @@ export const sightOf = (eye: Eye, width: number, height: number): Sight => {
   const shape = width / height;
   const high = Math.max(Math.tan((TALL / 2) * RAD), Math.tan((NARROW / 2) * RAD) / shape);
   return {
-    at: [-ahead[0] * away, AIM - ahead[1] * away, -ahead[2] * away],
+    at: [-ahead[0] * away, aimAt(away) - ahead[1] * away, -ahead[2] * away],
     ahead,
     right: [cf, 0, sf],
     up: [sf * sd, cd, -cf * sd],

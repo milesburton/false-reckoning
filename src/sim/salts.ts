@@ -41,4 +41,8 @@ export const SALT = {
   reward: 39,
   stick: 40,
   year: 41,
+  company: 42,
+  murk: 43,
+  light: 44,
+  swell: 45,
 } as const;

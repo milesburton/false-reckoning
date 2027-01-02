@@ -26,3 +26,6 @@ Added since:
 - **A sea and ships that move by real sums**: waves from the recorded wind, and hulls that float by their own weight and shape. Done.
 - **Sailing by real forces**: speed from the wind, the sails and the hull. Done.
 - **Photographed skies, and water lit by them**, with real wood and canvas on the ship. Done.
+- **Detailed ships and a crew at work**, from models that other people made and shared. Done.
+- **Icebergs, other ships, whales, dolphins, birds and weed**, where and when they would be met. Done.
+- **Fog, showers, gusts and a swell that changes**, and twelve skies. Done.

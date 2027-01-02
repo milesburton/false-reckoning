@@ -1,9 +1,13 @@
 import type { Place } from '../content/places.ts';
+import { companyOf, type Seen } from './company.ts';
 import { onTheQuay } from './crew.ts';
+import { milesSeen } from './murk.ts';
+import { hash, noise } from './random.ts';
 import { doubt } from './reckoning.ts';
+import { SALT } from './salts.ts';
 import { type ShoreView, seenAshore } from './shores.ts';
 import type { Sailor, Voyage } from './types.ts';
-import { swellFrom } from './weather.ts';
+import { type Swell, swellFrom } from './weather.ts';
 import { type Wind, windAt } from './winds.ts';
 
 /**
@@ -13,8 +17,13 @@ import { type Wind, windAt } from './winds.ts';
  */
 export type Known = Omit<Voyage, 'truth' | 'trueTrack' | 'surveyed' | 'landings' | 'seed' | 'year'> & {
   readonly wind: Wind;
-  /** Where a long swell runs from, with heavy weather behind it. */
-  readonly swell?: number;
+  /** The long swell from weather elsewhere. */
+  readonly swell?: Swell;
+  /** Miles that can be seen, and what there is to see on the water. */
+  readonly clear: number;
+  readonly company: readonly Seen[];
+  /** The day's own chance, from 0 to 1, for choosing how the sky looks. */
+  readonly light: number;
   /** What there is to see on a new shore. */
   readonly shore?: ShoreView;
   /** People who would sign on here. */
@@ -22,16 +31,23 @@ export type Known = Omit<Voyage, 'truth' | 'trueTrack' | 'surveyed' | 'landings'
   readonly doubt: { readonly north: number; readonly east: number };
 };
 
+/** A swell for voyages without records, which changes over some days. */
+const madeUp = (seed: number, date: number): Swell => {
+  const wander = (row: number) => noise(seed + SALT.swell * 7919, date / 4, row + 0.5);
+  return { from: 250 + 140 * wander(0), metres: 5 + 9 * wander(3) };
+};
 const weatherNow = (
   seed: number,
   year: number | undefined,
   { leaves, day, ashore }: Pick<Voyage, 'leaves' | 'day' | 'ashore'>,
   truth: Place,
-): Pick<Known, 'wind' | 'swell'> => {
+): Pick<Known, 'wind' | 'swell' | 'clear'> => {
   const date = leaves + day;
   const wind = windAt({ seed, ...(year === undefined ? {} : { year }) }, date, truth);
-  const swell = year === undefined || ashore ? undefined : swellFrom(year, date, truth);
-  return swell === undefined ? { wind } : { wind, swell };
+  const clear = milesSeen(seed, date, truth, wind);
+  if (ashore) return { wind, clear };
+  const swell = year === undefined ? madeUp(seed, date) : swellFrom(year, date, truth);
+  return swell === undefined ? { wind, clear } : { wind, clear, swell };
 };
 
 export const known = ({
@@ -45,6 +61,8 @@ export const known = ({
 }: Voyage): Known => ({
   ...rest,
   ...weatherNow(seed, year, rest, truth),
+  company: companyOf({ ...rest, seed, truth }),
+  light: hash(seed, rest.day, SALT.light),
   ...(rest.ashore === 'new' ? { shore: seenAshore({ ...rest, truth }) } : {}),
   quay: rest.ashore && rest.ashore !== 'new' ? onTheQuay(seed, rest.ashore, rest.signed) : [],
   doubt: doubt(rest.reckoning),

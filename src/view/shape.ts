@@ -7,6 +7,9 @@ export const PLAIN = 0;
 export const STRAKES = 1;
 export const PLANKS = 2;
 export const CLOTH = 3;
+export const ICE = 4;
+export const HIDE = 5;
+export const FEATHER = 6;
 
 export interface Mesh {
   /** Place, direction faced, colour, then grain across, grain along, and what it is made of. */
@@ -18,20 +21,23 @@ export const ROPE: Shade = [0.13, 0.1, 0.07];
 export const mix = (a: number, b: number, share: number): number => a + (b - a) * share;
 export const clamped = (n: number, low = 0, high = 1): number => Math.max(low, Math.min(high, n));
 
-/** Gathers the sheets, poles and boxes a ship is made of into one mesh. */
-export const workshop = () => {
+/** Gathers the sheets, poles and boxes a ship is made of into one mesh. `rough` is for things seen from far off. */
+export const workshop = (rough = false) => {
   const corners: number[] = [];
   const triangles: number[] = [];
 
   /** A sheet of little squares bent to a shape, with its directions worked out from its neighbours. */
   const sheet = (
-    wide: number,
-    high: number,
+    across: number,
+    down: number,
     shape: (u: number, v: number) => Spot,
     paint: Shade | ((u: number, v: number) => Shade),
     made = PLAIN,
     grain: (u: number, v: number) => readonly [number, number] = (u, v) => [u, v],
   ): void => {
+    const [wide, high] = rough
+      ? [Math.max(Math.min(4, across), Math.ceil(across / 4)), Math.ceil(down / 3)]
+      : [across, down];
     const first = corners.length / STRIDE;
     for (let j = 0; j <= high; j++)
       for (let i = 0; i <= wide; i++) {

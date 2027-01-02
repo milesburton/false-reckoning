@@ -60,17 +60,24 @@ export const weatherAt = (year: number, date: number, [lat, lon]: Place): Weathe
 
 /** Metres a second at which the sea is a danger to a small ship: the start of force 7. */
 export const STORM = 14;
-/** Miles off at which heavy weather sends its swell ahead of it, and how strong it must be. */
+/** Miles off at which weather is strong enough to send its swell ahead of it. */
 const REACH = [250, 400, 550] as const;
-const HEAVY = 16;
-/** The bearing of the worst weather within reach, or nothing if there is none. */
-export const swellFrom = (year: number, date: number, at: Place): number | undefined => {
+/** Metres a second that make a swell worth warning of. */
+export const HEAVY = 16;
+export interface Swell {
+  readonly from: number;
+  /** How hard it blows there, in metres a second. */
+  readonly metres: number;
+}
+/** The swell from the worst weather within reach. A storm overhead drowns out any other. */
+export const swellFrom = (year: number, date: number, at: Place): Swell | undefined => {
   if (weatherAt(year, date, at).height >= STORM) return undefined;
   const worst = REACH.flatMap((miles) =>
     Array.from({ length: 16 }, (_, i) => {
       const bearing = i * 22.5;
-      return { bearing, height: weatherAt(year, date, shift(at, ...along(bearing, miles))).height };
+      const there = weatherAt(year, date, shift(at, ...along(bearing, miles)));
+      return { from: bearing, metres: there.height };
     }),
-  ).reduce((a, b) => (b.height > a.height ? b : a));
-  return worst.height >= HEAVY ? worst.bearing : undefined;
+  ).reduce((a, b) => (b.metres > a.metres ? b : a));
+  return worst;
 };

@@ -21,7 +21,7 @@ When the voyage ends, [the satellite Earth](../../reference/ending/) shows where
 ## From the ship
 
 Press **See from the ship** to sail her on a 3D sea, with land coming up ahead when the lookout calls it. Click the sea to steer,
-and click the small chart to go back. [More about the view](../../reference/sea/).
+and click the small chart to go back. Move in close to watch the crew. If nothing moves, press **Set the sea moving**. [More about the view](../../reference/sea/).
 
 ## The globe
 

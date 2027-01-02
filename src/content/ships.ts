@@ -48,7 +48,7 @@ export const SHIPS = {
   },
   old: {
     name: 'An old, cheap ship',
-    kind: 'A patched caravel with four masts',
+    kind: 'A worn ship with baskets for lookouts',
     about: 'Nothing wrong with her yet, but she wears out far faster',
     hold: 11.5,
     long: 14.2,

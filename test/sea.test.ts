@@ -240,7 +240,7 @@ describe('the eye', () => {
     for (const down of [-90, -10, 0, 90])
       for (const away of [1, 60, 9999])
         expect(sightOf({ facing: 10, down, away }, 400, 800).at[1]).toBeGreaterThan(2);
-    expect(settled({ facing: -10, down: 0, away: 1 })).toMatchObject({ facing: 350, away: 32 });
+    expect(settled({ facing: -10, down: 0, away: 1 })).toMatchObject({ facing: 350, away: 13 });
   });
 });
 

@@ -7,13 +7,16 @@ import type { Remark } from '../sim/account.ts';
 import { type Charts, cameHome, type Rumour } from '../sim/atlas.ts';
 import { readCard } from '../sim/cards.ts';
 import { priceIn } from '../sim/commands.ts';
+import type { Company } from '../sim/company.ts';
 import type { Known } from '../sim/known.ts';
 import { worriesOf } from '../sim/mood.ts';
+import { isFog } from '../sim/murk.ts';
 import { BERTHS, FEWEST, HANDS, milesFor, roomLeft } from '../sim/ship.ts';
 import { angleBetween, milesBetween, pointOf, turn } from '../sim/sphere.ts';
 import { amountOf, isFood, isWater, servings, wholeUnits } from '../sim/stores.ts';
 import { tiedTo } from '../sim/ties.ts';
 import type { Canvas, Command, Ration, Sailor, Tale } from '../sim/types.ts';
+import { HEAVY } from '../sim/weather.ts';
 import { dateOf, type Wind } from '../sim/winds.ts';
 import { button, escaped, type Mood, meter } from './html.ts';
 
@@ -74,13 +77,31 @@ export const windText = ({ from, strength, kind }: Wind): string =>
       : `${strength < 0.35 ? 'Light' : strength < 0.65 ? 'Steady' : 'Strong'} wind from the ${pointOf(from)}`;
 
 /** The rest of what the weather shows, and what it warns of. */
-const skyText = ({ wind, swell }: Known): string =>
+const skyText = ({ wind, swell, clear }: Known): string =>
   [
+    isFog(clear) ? '<b>Fog.</b> Nobody can see far. ' : clear < 9 ? 'The air is thick. ' : '',
     (wind.rain ?? 0) >= 12 ? 'Heavy rain. ' : (wind.rain ?? 0) >= 3 ? 'Showers. ' : '',
-    swell === undefined
+    swell === undefined || swell.metres < HEAVY
       ? ''
-      : `<b>A long swell from the ${pointOf(swell)}</b>: there is heavy weather that way. `,
+      : `<b>A long swell from the ${pointOf(swell.from)}</b>: there is heavy weather that way. `,
   ].join('');
+
+const SEEN: Readonly<Record<Company, (many: number) => string>> = {
+  ice: (n) => (n === 1 ? 'an iceberg' : 'icebergs'),
+  ship: (n) => (n === 1 ? 'another ship' : 'other ships'),
+  whales: (n) => (n === 1 ? 'a whale' : 'whales'),
+  dolphins: () => 'dolphins',
+  birds: (n) => (n === 1 ? 'a seabird' : 'seabirds'),
+  weed: () => 'floating weed',
+};
+/** What there is to see on the water, as the lookout would call it. */
+export const companyText = ({ company, clear }: Pick<Known, 'company' | 'clear'>): string => {
+  const seen = company.filter(({ miles }) => miles < clear).map(({ kind, many }) => SEEN[kind](many));
+  const last = seen.at(-1);
+  if (!last) return '';
+  const text = seen.length === 1 ? last : `${seen.slice(0, -1).join(', ')} and ${last}`;
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)} in sight. `;
+};
 
 /** Where the pilot thinks she is, and how unsure that is. */
 export const placeText = (view: Known): string => {
@@ -272,7 +293,7 @@ const atSea = (view: Known, can: Can): string => {
     : '';
   return `${land}<h2>Course: ${pointOf(view.course)}</h2>
     <div class="helm">${button('◀', { type: 'steer', course: turn(view.course - 22.5) }, { name: 'Turn left' })}${compass(view)}${button('▶', { type: 'steer', course: turn(view.course + 22.5) }, { name: 'Turn right' })}</div>
-    <p>${windText(view.wind)}. ${skyText(view)}${view.barred ? 'Land bars this course.' : against ? 'She cannot sail into it: steer out of the red.' : `About ${miles} miles today.`}</p>
+    <p>${windText(view.wind)}. ${skyText(view)}${companyText(view)}${view.barred ? 'Land bars this course.' : against ? 'She cannot sail into it: steer out of the red.' : `About ${miles} miles today.`}</p>
     <p><small>Click the globe or the sea to steer that way, drag to look round, and scroll or pinch to zoom.<span class="keys"> The left and right arrow keys steer too. Shift and an arrow looks round.</span></small></p>
     <h3>Sail</h3><p class="row">${choice<Canvas>(
       [
@@ -347,8 +368,8 @@ export const bar = (view: Known, name: string, { speed, running, asking }: Clock
 };
 
 /** Buttons for turning and zooming. The globe follows the ship until somebody moves it. */
-export const lookButtons = (moved: boolean, satellite?: boolean, aboard?: boolean): string =>
-  `${aboard === undefined ? '' : aboard ? button('The chart', { ask: 'from-above' }) : button('See from the ship', { ask: 'from-ship' }, { className: 'main' })}${satellite === undefined ? '' : satellite ? button('Old chart', { ask: 'old-chart' }) : button('Satellite', { ask: 'satellite' })}${button('+', { ask: 'closer' }, { name: 'Closer' })}${button('−', { ask: 'further' }, { name: 'Further away' })}${moved ? button('Follow the ship', { ask: 'find-ship' }) : ''}`;
+export const lookButtons = (moved: boolean, satellite?: boolean, aboard?: boolean, still = false): string =>
+  `${aboard === undefined ? '' : aboard ? `${button('The chart', { ask: 'from-above' })}${still ? button('Set the sea moving', { ask: 'moving' }, { className: 'main' }) : button('Hold still', { ask: 'still' })}` : button('See from the ship', { ask: 'from-ship' }, { className: 'main' })}${satellite === undefined ? '' : satellite ? button('Old chart', { ask: 'old-chart' }) : button('Satellite', { ask: 'satellite' })}${button('+', { ask: 'closer' }, { name: 'Closer' })}${button('−', { ask: 'further' }, { name: 'Further away' })}${moved ? button('Follow the ship', { ask: 'find-ship' }) : ''}`;
 
 export const logList = (view: Known): string =>
   `<h2>Log</h2><ol>${view.log

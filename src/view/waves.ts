@@ -10,6 +10,8 @@ export interface Swell {
   readonly from: number;
   /** Metres from trough to crest. */
   readonly height: number;
+  /** Seconds between its crests. */
+  readonly seconds?: number;
 }
 export const GRAVITY = 9.81;
 const TURN = 2 * Math.PI;
@@ -43,8 +45,8 @@ const QUICK = [
 ] as const;
 /** A swell has nearly one length, and two of those beat together in sets. */
 const ROLLERS = [
-  { seconds: 11.5, aside: 0, share: 0.8 },
-  { seconds: 10.1, aside: 11, share: 0.6 },
+  { quick: 1, aside: 0, share: 0.8 },
+  { quick: 1.14, aside: 11, share: 0.6 },
 ] as const;
 export const WAVES = QUICK.length + ROLLERS.length;
 
@@ -65,9 +67,9 @@ export const wavesFor = (from: number, metres: number, swell: Swell): readonly W
       length: lengthOf(period / mid),
       height: (height / 4) * Math.sqrt(2 * (slower(to) - slower(QUICK[i - 1]?.to ?? 0))),
     })),
-    ...ROLLERS.map(({ seconds, aside, share }) => ({
+    ...ROLLERS.map(({ quick, aside, share }) => ({
       way: wayFrom(swell.from, aside),
-      length: lengthOf(seconds),
+      length: lengthOf((swell.seconds ?? 11.5) / quick),
       height: (swell.height / 2) * share * Math.SQRT1_2,
     })),
   ];
