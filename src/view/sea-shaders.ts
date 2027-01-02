@@ -1,4 +1,5 @@
 import { FURTHEST, RINGS, SPOKES } from '../sim/outlook.ts';
+import { KINDS, SHAPES } from './trees.ts';
 import { WAVES } from './waves.ts';
 
 /** A beach is drawn about as far off as it is, but a coast many miles away at half the distance, or it would be a thin line. */
@@ -289,15 +290,9 @@ void main() {
   colour = shown(hazed(all, at, 46000.0));
 }`;
 
-/** The land, as a fan of rings round the ship. Each corner looks up its own height. */
-export const LAND_VERTEX = `${COMMON}
-${PLACED}
+/** Where the corners of the land are. The trees stand on the same ground. */
+const GROUND = `
 uniform sampler2D ground;
-uniform sampler2D tint;
-out vec3 at;
-out vec3 up;
-out vec3 dye;
-out float high;
 ${NEARER}
 float raw(int spoke, int ring) {
   return texelFetch(ground, ivec2((spoke + ${SPOKES}) % ${SPOKES}, clamp(ring, 0, ${RINGS - 1})), 0).r;
@@ -308,11 +303,24 @@ vec3 spotOf(int spoke, int ring) {
   float turn = float(spoke) / ${SPOKES}.0 * 6.2831853;
   float metres = raw(spoke, ring);
   vec2 flat_ = vec2(sin(turn), -cos(turn)) * far;
-  float tall = max(metres, -2.0) * ${TALLER};
-  // Uneven ground and treetops, which the measurements are too coarse to hold.
-  if (metres > 0.0) tall += smoothstep(0.0, 6.0, metres) * (4.0 + min(90.0, metres * 0.25) * (layers(flat_ / 420.0) - 0.45) * 2.0 + 7.0 * noise(flat_ / 23.0));
+  // The lowest ground is spread out flat as a beach, and the sea floor falls away from it.
+  float tall = metres <= 0.0 ? max(metres, -9.0) - 0.4 : metres < 6.0 ? metres * metres / 6.0 : metres;
+  tall *= ${TALLER};
+  // Uneven ground, which the measurements are too coarse to hold.
+  tall += smoothstep(4.0, 60.0, metres) * min(90.0, metres * 0.28) * (layers(flat_ / 420.0) - 0.45) * 2.0;
   return vec3(flat_.x, tall, flat_.y);
 }
+`;
+
+/** The land, as a fan of rings round the ship. Each corner looks up its own height. */
+export const LAND_VERTEX = `${COMMON}
+${PLACED}
+${GROUND}
+uniform sampler2D tint;
+out vec3 at;
+out vec3 up;
+out vec3 dye;
+out float high;
 void main() {
   int spoke = gl_VertexID % ${SPOKES};
   int ring = gl_VertexID / ${SPOKES};
@@ -321,43 +329,159 @@ void main() {
   vec3 along = spotOf(spoke, min(ring + 1, ${RINGS - 1})) - spotOf(spoke, max(ring - 1, 0));
   up = normalize(cross(across, along));
   if (up.y < 0.0) up = -up;
-  // The first step up from the water is a beach, not a cliff.
-  if (at.y < 30.0) up = normalize(vec3(up.x, max(up.y, 0.8), up.z));
   dye = texelFetch(tint, ivec2(spoke, ring), 0).rgb;
   high = at.y;
   at.y -= drop(at.xz);
-  if (high <= 0.0) at.y -= 6.0;
   gl_Position = placed(at);
 }`;
+/** The satellite's colours are of woods from above, and too blue. `wooded` is also in trees.ts. */
+const GROWN = `
+float wooded(vec3 dye) {
+  float green = clamp(((dye.g - dye.r) / max(0.004, dye.g) + 0.02) / 0.2, 0.0, 1.0);
+  return green * clamp((0.49 - (dye.r + dye.g + dye.b) / 3.0) / 0.196, 0.0, 1.0);
+}
+vec3 leaves(vec3 dye) {
+  vec3 seen = pow(dye, vec3(2.1));
+  return mix(seen * vec3(1.1, 1.0, 0.6), vec3(0.036, 0.056, 0.019), 0.65);
+}
+`;
 export const LAND = `${COMMON}
+${GROWN}
+precision highp sampler2DArray;
+uniform sampler2DArray photos;
+uniform float north; // 0 where palms grow, 1 where firs do
 in vec3 at;
 in vec3 up;
 in vec3 dye;
 in float high;
 out vec4 colour;
+/** A photograph's light and dark, without its average colour, at two sizes so that it does not seem to repeat. */
+vec3 photo(float which, vec2 p) {
+  vec3 mean = textureLod(photos, vec3(0.5, 0.5, which), 9.0).rgb;
+  vec3 both = (texture(photos, vec3(p, which)).rgb * 0.62 + texture(photos, vec3(p.yx * 0.19 + 0.37, which)).rgb * 0.38) / mean;
+  return mix(vec3(dot(both, vec3(0.3, 0.55, 0.15))), both, 0.3);
+}
+/** The tops of trees: how near the middle of a crown, and how light that crown is. */
+vec2 crown(vec2 p) {
+  vec2 cell = floor(p);
+  float near = 9.0;
+  float pick = 0.0;
+  for (int x = -1; x <= 1; x++)
+    for (int y = -1; y <= 1; y++) {
+      vec2 c = cell + vec2(x, y);
+      float one = chance(c);
+      vec2 from = c + 0.5 + 0.7 * (vec2(one, chance(c + 31.7)) - 0.5) - p;
+      float d = dot(from, from);
+      if (d < near) { near = d; pick = one; }
+    }
+  return vec2(clamp(1.0 - near * 1.5, 0.0, 1.0), pick);
+}
 void main() {
   vec3 n = normalize(up);
-  // Gullies and ridges finer than the measurements.
+  float steep = smoothstep(0.82, 0.58, n.y);
   float far = length(at - eye);
+  // Gullies and ridges finer than the measurements.
   vec2 wide = vec2(at.x + high * 0.7, at.z - high * 0.7);
   for (int i = 0; i < 2; i++) {
     float size = i == 0 ? 210.0 : 55.0;
     float here = layers(wide / size);
     vec2 bump = vec2(layers((wide + vec2(size * 0.12, 0.0)) / size), layers((wide + vec2(0.0, size * 0.12)) / size)) - here;
-    n.xz -= bump * 3.4 * smoothstep(size * 260.0, size * 40.0, far) * smoothstep(3.0, 40.0, high);
+    n.xz -= bump * 3.0 * smoothstep(size * 260.0, size * 40.0, far) * smoothstep(6.0, 50.0, high);
   }
   n = normalize(n);
-  vec3 base = pow(dye, vec3(2.1)) * 1.25;
   float patches = layers(at.xz / 130.0);
-  float specks = noise(vec2(atan(at.x, -at.z) * length(at.xz) / 7.0, high / 5.0)) * smoothstep(9000.0, 1500.0, far);
-  base *= 0.62 + 0.5 * patches + 0.35 * specks;
-  // Steep ground is bare rock, and the lowest strip is beach.
-  base = mix(base, vec3(0.16, 0.14, 0.12) * (0.7 + 0.6 * patches), smoothstep(0.72, 0.45, n.y) * 0.7);
-  base = mix(base, vec3(0.62, 0.54, 0.4), smoothstep(5.0, 1.5, high) * 0.85);
+  float broad = layers(at.xz / 900.0 + 7.0);
+  float woods = wooded(dye);
+  vec3 seen = pow(dye, vec3(2.1)) * 1.2;
+
+  // Open ground: grass where it is green, and stones and moor where it is not.
+  vec3 open_ = seen * mix(photo(2.0, at.xz / 70.0), photo(1.0, at.xz / 90.0), smoothstep(0.35, 0.55, patches + woods * 0.3));
+  open_ *= 0.75 + 0.5 * broad;
+  // Woods: single crowns nearby, and only light and dark masses far off.
+  float out_ = length(at.xz);
+  vec2 tops = crown(vec2(atan(at.x, -at.z) * out_, out_ + high) / 12.0);
+  float single = smoothstep(9000.0, 2500.0, far);
+  vec3 leafy = leaves(dye) * mix(1.0, (0.35 + 0.85 * tops.x) * (0.75 + 0.5 * tops.y), single) * (0.6 + 0.8 * patches) * (0.75 + 0.5 * broad);
+  float edge = smoothstep(0.1, 0.5, woods + (patches - 0.48) * 0.9);
+  vec3 base = mix(open_, leafy, edge);
+  // Cliffs are seen from the side.
+  vec3 side = abs(n.x) > abs(n.z) ? vec3(at.z, high, 0.0) : vec3(at.x, high, 0.0);
+  vec3 stone = mix(vec3(0.2, 0.165, 0.125), vec3(0.15, 0.145, 0.14), north) * photo(3.0, side.xy / 55.0);
+  float bare = steep * (1.0 - 0.75 * edge) + steep * smoothstep(16.0, 4.0, high);
+  base = mix(base, stone, clamp(bare + (patches - 0.5) * steep, 0.0, 1.0));
+  // The lowest strip is beach, darker where the sea has wet it.
+  vec3 sand = mix(vec3(0.6, 0.51, 0.37), vec3(0.3, 0.265, 0.21), north) * photo(0.0, at.xz / 24.0);
+  sand *= mix(0.5, 1.0, smoothstep(0.1, 0.9, high));
+  base = mix(base, sand, smoothstep(2.4, 1.5, high + (patches - 0.5) * 1.2) * (1.0 - steep * 0.8));
+
   float lit = max(0.0, dot(n, sun));
   vec3 all = base * (sunlight() * lit * 0.95 + skylight() * (0.55 + 0.45 * n.y));
   vec3 level = normalize(vec3(at.x - eye.x, 0.0, at.z - eye.z));
   colour = shown(mix(skyAt(level), hazed(all, at, 34000.0), clear));
+}`;
+
+/** Trees near the shore, each a flat picture turned to face the eye. */
+export const TREE_VERTEX = `${COMMON}
+${PLACED}
+${GROUND}
+uniform sampler2D tint;
+in vec3 corner;
+in vec4 tree; // spoke, ring, height and which picture
+out vec2 on;
+out vec3 at;
+out vec3 dye;
+out vec3 round;
+out float pick;
+void main() {
+  ivec2 cell = ivec2(tree.xy);
+  vec2 part = tree.xy - vec2(cell);
+  // The same two triangles as the ground.
+  vec3 b = spotOf(cell.x + 1, cell.y);
+  vec3 c = spotOf(cell.x, cell.y + 1);
+  vec3 foot;
+  if (part.x + part.y < 1.0) {
+    vec3 a = spotOf(cell.x, cell.y);
+    foot = a + (b - a) * part.x + (c - a) * part.y;
+  } else {
+    vec3 d = spotOf(cell.x + 1, cell.y + 1);
+    foot = d + (c - d) * (1.0 - part.x) + (b - d) * (1.0 - part.y);
+  }
+  pick = chance(tree.xy * 3.1);
+  dye = texelFetch(tint, cell, 0).rgb;
+  // Trees do not stand in the sea or on the sand.
+  float tall = foot.y < 1.6 ? 0.0 : tree.z * ${TALLER};
+  vec3 to = normalize(vec3(foot.x - eye.x, 0.0, foot.z - eye.z));
+  vec3 beside = vec3(-to.z, 0.0, to.x);
+  at = foot + beside * corner.x * tall * (0.42 + 0.22 * fract(pick * 13.0)) + vec3(0.0, corner.y * tall - 0.1 * tall, 0.0);
+  at.y -= drop(foot.xz);
+  round = beside * corner.x * 0.9 + vec3(0.0, corner.y * 1.3 - 0.2, 0.0) - to * 0.55;
+  float which = floor(tree.w + 0.5);
+  float flip = pick > 0.5 ? 1.0 : -1.0;
+  on = vec2((mod(which, ${SHAPES}.0) + 0.5 + corner.x * flip * 0.49) / ${SHAPES}.0, (floor(which / ${SHAPES}.0) + 1.0 - corner.y * 0.985) / ${KINDS.length}.0);
+  gl_Position = placed(at);
+}`;
+export const TREE_LIT = `${COMMON}
+${GROWN}
+uniform sampler2D pictures;
+uniform float solid; // the least that counts as leaf
+in vec2 on;
+in vec3 at;
+in vec3 dye;
+in vec3 round;
+in float pick;
+out vec4 colour;
+void main() {
+  vec4 leaf = texture(pictures, on);
+  if (leaf.a < solid) discard;
+  leaf.rgb /= leaf.a;
+  vec3 base = mix(leaves(dye) * (0.75 + 0.6 * pick) * mix(vec3(1.0), vec3(1.25, 1.1, 0.8), fract(pick * 7.0)), vec3(0.13, 0.1, 0.07), leaf.b);
+  // From far off, woods are an even mass and single trees are hard to pick out.
+  float even = 0.25 + 0.5 * smoothstep(1200.0, 6000.0, length(at - eye));
+  float lit = mix(max(0.0, dot(normalize(round), sun)), 0.55, even);
+  float open_ = mix(leaf.r, 0.5, even);
+  vec3 all = base * (sunlight() * lit * (0.3 + 1.0 * open_) + skylight() * (0.25 + 0.75 * open_));
+  vec3 level = normalize(vec3(at.x - eye.x, 0.0, at.z - eye.z));
+  colour = vec4(shown(mix(skyAt(level), hazed(all, at, 34000.0), clear)).rgb, min(1.0, leaf.a * 1.35));
 }`;
 
 export const SHIP_VERTEX = `${COMMON}

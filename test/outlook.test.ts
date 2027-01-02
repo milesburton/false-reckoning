@@ -53,6 +53,11 @@ describe('what can be seen from the ship', () => {
   it('waits for the land to arrive', () => {
     expect(outlook(off([20, -60]), { ...coastAt(-61), metres: () => undefined })).toBe('waiting');
   });
+  it('gives water beside land the colour of the land', () => {
+    const { metres, colours } = seen(off([0, -60]), coastAt(-60.2));
+    const first = metres.findIndex((m) => m > 0);
+    expect([...colours.subarray((first - SPOKES) * 4, (first - SPOKES) * 4 + 3)]).toEqual([0x10, 0x20, 0x30]);
+  });
   it('puts a coast where it is', () => {
     const { nearest } = seen(off([0, -60]), coastAt(-60.2));
     expect(nearest.miles).toBeCloseTo(12, 0);
@@ -60,7 +65,7 @@ describe('what can be seen from the ship', () => {
   });
   it('never gives away a place', () => {
     const view = seen(off([20, -60]), coastAt(-60.1));
-    expect(Object.keys(view).sort()).toEqual(['colours', 'metres', 'nearest']);
+    expect(Object.keys(view).sort()).toEqual(['colours', 'growth', 'metres', 'nearest']);
     expect(Object.keys(view.nearest).sort()).toEqual(['bearing', 'miles']);
     expect(view.metres).toHaveLength(SPOKES * RINGS);
   });

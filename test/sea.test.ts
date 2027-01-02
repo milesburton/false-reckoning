@@ -7,6 +7,7 @@ import { BUILDS } from '../src/view/builds.ts';
 import { bearingAt, settled, sightOf } from '../src/view/eye.ts';
 import { landTriangles } from '../src/view/sea.ts';
 import { STRIDE } from '../src/view/shape.ts';
+import { TREE, treesOn, wooded } from '../src/view/trees.ts';
 import { poseOn, rolled, seaAt, wavesFor } from '../src/view/waves.ts';
 
 const RIG: Rig = {
@@ -172,5 +173,28 @@ describe('the land mesh', () => {
     const list = landTriangles(metres);
     expect(list).toHaveLength(4 * 6);
     expect(list.includes(6 * SPOKES - 1)).toBe(true);
+  });
+});
+
+describe('the trees', () => {
+  const shore = (colour: readonly [number, number, number], growth: 'palms' | 'firs' = 'palms') => {
+    const metres = new Float32Array(SPOKES * RINGS).fill(-5);
+    const colours = new Uint8Array(SPOKES * RINGS * 4);
+    metres.fill(20, 30 * SPOKES);
+    for (let i = 0; i < SPOKES * RINGS; i++) colours.set(colour, i * 4);
+    return treesOn({ metres, colours, growth, nearest: { miles: 1, bearing: 0 } });
+  };
+  it('grow where the satellite sees woods', () => {
+    expect(wooded(30, 60, 30)).toBe(1);
+    expect(wooded(190, 170, 130)).toBe(0);
+    expect(wooded(240, 245, 250)).toBe(0);
+    expect(shore([30, 60, 30]).length).toBeGreaterThan(4 * shore([190, 170, 130]).length);
+  });
+  it('stand on land, and palms do not grow in the north', () => {
+    const list = shore([30, 60, 30], 'firs');
+    for (let i = 0; i < list.length; i += TREE) {
+      expect(list[i + 1]).toBeGreaterThanOrEqual(30);
+      expect(list[i + 3]).toBeGreaterThanOrEqual(4);
+    }
   });
 });

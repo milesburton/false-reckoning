@@ -64,6 +64,8 @@ const query = new URLSearchParams(location.search);
 const asked = Number(query.get('seed'));
 /** Seconds for a day at normal speed. */
 const DAY = 3 / Math.max(1, Number(query.get('pace')) || 1);
+/** For taking pictures on a machine without a graphics chip: how much detail, whatever it costs. See pace.ts. */
+const FIXED = Number(query.get('ease')) || undefined;
 const REST = 25;
 /** Seconds for the satellite picture to appear, and then for the real track to be drawn. */
 const FADE = 2.5;
@@ -643,7 +645,9 @@ const drawSea = (seconds: number): void => {
   const { voyage, seaRoom } = page;
   const fresh = !water.sea;
   try {
-    water.sea ??= createSea(seaCanvas);
+    water.sea ??= createSea(seaCanvas, () => {
+      page.moved = true;
+    });
   } catch {
     water.failed = true;
     page.dirty = true;
@@ -680,7 +684,8 @@ const drawSea = (seconds: number): void => {
     still: calm.matches,
   };
   // A machine without a graphics chip would freeze on a full picture, so it starts with the lightest.
-  if (fresh && water.sea.trial(scene) > 0.03) page.seaPace = { ...FULL, ease: EASIEST };
+  if (FIXED) page.seaPace = { ...FULL, ease: FIXED };
+  else if (fresh && water.sea.trial(scene) > 0.03) page.seaPace = { ...FULL, ease: EASIEST };
   water.sea.draw(scene, seconds, page.seaPace.ease);
   const [wide, high] = [Math.round(seaRoom.width * ratio), RIBBON * ratio];
   if (ribbon.width !== wide || ribbon.height !== high) Object.assign(ribbon, { width: wide, height: high });

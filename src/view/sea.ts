@@ -1,8 +1,10 @@
+import groundPicture from '../assets/ground.webp';
 import { type Outlook, RINGS, SPOKES } from '../sim/outlook.ts';
 import { angleBetween, turn } from '../sim/sphere.ts';
 import { boat, type Rig } from './boat.ts';
 import { BUILDS } from './builds.ts';
 import { type Eye, type Sight, sightOf } from './eye.ts';
+import { GROUNDS, SIDE } from './ground.ts';
 import { type Program, programOf } from './program.ts';
 import {
   AIR,
@@ -15,8 +17,11 @@ import {
   SEA_VERTEX,
   SHIP,
   SHIP_VERTEX,
+  TREE_LIT,
+  TREE_VERTEX,
 } from './sea-shaders.ts';
 import { STRIDE } from './shape.ts';
+import { drawTrees, TREE, treesOn } from './trees.ts';
 import { type Pose, poseOn, rolled, wavesFor } from './waves.ts';
 
 /** All that the picture from the ship is made from. It holds no places, only directions. */
@@ -150,8 +155,8 @@ const hullOf = (course: number, { pitch, roll }: Pose): Float32Array => {
   return new Float32Array([...bow, ...mixed(top, cr, side, sr), ...mixed(side, cr, top, -sr)]);
 };
 
-/** Gets the sea ready to draw on a canvas. Fails if there are no 3D graphics. */
-export const createSea = (canvas: HTMLCanvasElement): Sea => {
+/** Gets the sea ready to draw on a canvas, and says when a better picture can be drawn. Fails if there are no 3D graphics. */
+export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea => {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true });
   if (!gl) throw new Error('No 3D graphics here');
   const air = programOf(gl, AIR_VERTEX, AIR);
@@ -159,6 +164,7 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
   const coast = programOf(gl, LAND_VERTEX, LAND);
   const ship = programOf(gl, SHIP_VERTEX, SHIP, INPUTS);
   const casting = programOf(gl, SHIP_VERTEX, CASTING, INPUTS);
+  const wood = programOf(gl, TREE_VERTEX, TREE_LIT, ['corner', 'tree']);
   const rain = programOf(gl, AIR_VERTEX, RAIN);
 
   const buffer = (kind: number, data: Float32Array | Uint32Array, use: number = gl.STATIC_DRAW) => {
@@ -205,6 +211,17 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
   const landList = gl.createBuffer();
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, landList);
 
+  const treeShape = gl.createVertexArray();
+  gl.bindVertexArray(treeShape);
+  buffer(gl.ARRAY_BUFFER, new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]));
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  const treeList = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, treeList);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, TREE, gl.FLOAT, false, 0, 0);
+  gl.vertexAttribDivisor(1, 1);
+
   const texture = (unit: number, smooth: number, across: number): WebGLTexture => {
     const made = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -236,6 +253,39 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
     gl.UNSIGNED_INT,
     null,
   );
+  /** The photographs of ground: plain grey until they arrive, so that nothing waits for them. */
+  gl.activeTexture(gl.TEXTURE4);
+  const photos = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, photos);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  if (sharper) gl.texParameteri(gl.TEXTURE_2D_ARRAY, sharper.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  const layered = (side: number, from: Uint8Array | ImageBitmap) => {
+    const [kind, layers] = [gl.TEXTURE_2D_ARRAY, GROUNDS.length];
+    const [rgba, byte] = [gl.RGBA, gl.UNSIGNED_BYTE];
+    if (from instanceof Uint8Array)
+      gl.texImage3D(kind, 0, gl.SRGB8_ALPHA8, side, side, layers, 0, rgba, byte, from);
+    else gl.texImage3D(kind, 0, gl.SRGB8_ALPHA8, side, side, layers, 0, rgba, byte, from);
+    gl.generateMipmap(kind);
+  };
+  layered(1, new Uint8Array(GROUNDS.length * 4).fill(128));
+  fetch(groundPicture)
+    .then((answer) => answer.blob())
+    .then((file) => createImageBitmap(file))
+    .then((picture) => {
+      if (gl.isContextLost()) return;
+      gl.activeTexture(gl.TEXTURE4);
+      layered(SIDE, picture);
+      arrived();
+    })
+    .catch(() => {});
+  texture(5, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, drawTrees());
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  /** Soft edges need more than one sample to a pixel. */
+  const soft = (gl.getParameter(gl.SAMPLES) as number) > 1;
+
   const darkroom = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, darkroom);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadow, 0);
@@ -261,6 +311,7 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
   let time = 0;
   let land: Outlook | undefined;
   let landCount = 0;
+  let treeCount = 0;
   let rigged = '';
   let shipCount = 0;
   let drawn = 0;
@@ -291,6 +342,7 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
   const raise = (next: Outlook | undefined): void => {
     land = next;
     landCount = 0;
+    treeCount = 0;
     if (!next) return;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.activeTexture(gl.TEXTURE1);
@@ -301,6 +353,10 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
     gl.bindVertexArray(landShape);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.DYNAMIC_DRAW);
     landCount = triangles.length;
+    const trees = treesOn(next);
+    gl.bindBuffer(gl.ARRAY_BUFFER, treeList);
+    gl.bufferData(gl.ARRAY_BUFFER, trees, gl.DYNAMIC_DRAW);
+    treeCount = trees.length / TREE;
   };
 
   const sea: Sea = {
@@ -399,7 +455,7 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
         gl.uniform1f(program.at('time'), time);
         gl.uniform2f(program.at('drift'), ...drift);
         gl.uniformMatrix4fv(program.at('lamp'), false, lamp);
-        for (const [unit, name] of ['ripples', 'ground', 'tint', 'shadows'].entries())
+        for (const [unit, name] of ['ripples', 'ground', 'tint', 'shadows', 'photos', 'pictures'].entries())
           gl.uniform1i(program.at(name), unit);
       };
       const shipIn = (program: Program, casts: number): void => {
@@ -431,14 +487,23 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.depthMask(true);
 
+      const fan = fanFor(ease);
+      // The list runs from the shore inwards, so a slow machine keeps the trees that matter most.
+      const shownTrees = land ? Math.round(treeCount / ease) : 0;
       if (land) {
         common(coast);
+        gl.uniform1f(coast.at('north'), { palms: 0, broad: 0.5, firs: 1 }[land.growth]);
         gl.bindVertexArray(landShape);
         gl.drawElements(gl.TRIANGLES, landCount, gl.UNSIGNED_INT, 0);
+        common(wood);
+        gl.uniform1f(wood.at('solid'), soft ? 0.08 : 0.4);
+        gl.bindVertexArray(treeShape);
+        if (soft) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, shownTrees);
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       }
       shipIn(ship, 0);
 
-      const fan = fanFor(ease);
       common(water);
       waves.forEach(({ way, length, height }, i) => {
         gl.uniform4f(water.at(`waves[${i}]`), ...way, (2 * Math.PI) / length, height);
@@ -467,7 +532,7 @@ export const createSea = (canvas: HTMLCanvasElement): Sea => {
         gl.uniform1f(rain.at('wet'), moment.rain);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
-      drawn = (landCount + shipCount * 2 + fan.count) / 3;
+      drawn = (landCount + shownTrees * 6 + shipCount * 2 + fan.count) / 3;
     },
   };
   return sea;

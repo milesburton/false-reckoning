@@ -11,10 +11,11 @@ description: Data, history read so far, and their terms.
 | Land seen from the ship | ETOPO 2022, 15 arc-second, from the same source, accessed 1 January 2027. Kept at 460 m, and coarser more than 20 miles from the sea | As above |
 | Coasts on the satellite Earth | Natural Earth, 1:10m land | Public domain |
 | Satellite picture | [Blue Marble: Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/), August 2004, made by Reto Stöckli | "Anyone using or republishing Blue Marble: Next Generation please credit 'NASA Earth Observatory.'" NASA does not endorse this game. The colours of the land seen from the ship come from it too |
+| Sand, grass, moor and cliffs seen from the ship | [Poly Haven](https://polyhaven.com/textures): [Coast Sand 01](https://polyhaven.com/a/coast_sand_01), [Rocky Terrain 02](https://polyhaven.com/a/rocky_terrain_02), [Aerial Rocks 04](https://polyhaven.com/a/aerial_rocks_04) and [Rock Face 03](https://polyhaven.com/a/rock_face_03), fetched on 2 January 2027 and made smaller | [CC0](https://polyhaven.com/license) |
 | Daily wind, storms, cloud and rain | ERA5, hourly data on single levels from 1940 to present, made by ECMWF for the Copernicus Climate Change Service: [doi:10.24381/cds.adbb2d47](https://doi.org/10.24381/cds.adbb2d47). Fetched on 2 January 2027 from the copy in [WeatherBench 2](https://weatherbench2.readthedocs.io/en/latest/data-guide.html), 13 years between 1960 and 2021 | [Licence to Use Copernicus Products](https://apps.ecmwf.int/datasets/licences/copernicus/): free for any lawful use, with credit |
 | Average winds, for older saved voyages | [NOAA NCEI Blended Seawinds v2](https://coastwatch.noaa.gov/cwn/products/noaa-ncei-experimental-blended-seawinds-nbs-v2.html), monthly means 1995 to 2004, averaged by month onto a 3° grid | "Publically available for use with citation of this data source" |
 
-The clouds, waves and stars round the satellite Earth are made up by the computer. So are the sky, the sea and the ship in
+The clouds, waves and stars round the satellite Earth are made up by the computer. So are the sky, the sea, the trees and the ship in
 [the view from the ship](../sea/). The cover of cloud, the rain and the wind follow the recorded
 weather, but the shapes are not those of the real sky.
 

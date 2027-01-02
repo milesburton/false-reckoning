@@ -21,7 +21,7 @@
     "coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test",
-    "assets": "node tools/fetch-chart.ts && node tools/fetch-earth.ts && node tools/fetch-relief.ts && node tools/fetch-winds.ts",
+    "assets": "node tools/fetch-chart.ts && node tools/fetch-earth.ts && node tools/fetch-relief.ts && node tools/fetch-ground.ts && node tools/fetch-winds.ts",
     "prepare": "husky"
   },
   "devDependencies": {

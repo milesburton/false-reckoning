@@ -24,6 +24,8 @@ export interface Outlook {
   readonly metres: Float32Array;
   /** Red, green, blue and nothing for the same. */
   readonly colours: Uint8Array;
+  /** What sort of trees grow there, as anybody looking would see. */
+  readonly growth: 'palms' | 'broad' | 'firs';
   /** Miles to the nearest land, and its bearing. */
   readonly nearest: { readonly miles: number; readonly bearing: number };
 }
@@ -57,6 +59,22 @@ const standing = ({ ashore, truth }: Voyage, relief: Relief): Place => {
   return closest(beach, 20, (at) => isClear(relief, at, ANCHORAGE)) ?? port;
 };
 
+/** Gives water beside land the colour of that land, so that a shore does not fade to black. */
+const dyeShallows = (metres: Float32Array, colours: Uint8Array): void => {
+  for (let ring = 0; ring < RINGS; ring++)
+    for (let spoke = 0; spoke < SPOKES; spoke++) {
+      const i = ring * SPOKES + spoke;
+      if ((metres[i] as number) > 0) continue;
+      for (const r of [ring, ring + 1, ring - 1])
+        for (const s of [spoke, spoke + 1, spoke - 1]) {
+          const j = r * SPOKES + ((s + SPOKES) % SPOKES);
+          if ((metres[j] ?? 0) > 0) colours.copyWithin(i * 4, j * 4, j * 4 + 3);
+        }
+    }
+};
+const growthAt = (lat: number): Outlook['growth'] =>
+  Math.abs(lat) < 30 ? 'palms' : Math.abs(lat) < 45 ? 'broad' : 'firs';
+
 /** Nothing at all unless the lookout has already called land, so that the picture never says more than the log. */
 export const outlook = (voyage: Voyage, relief: Relief): Outlook | 'waiting' | undefined => {
   if (!voyage.sight && !voyage.ashore) return undefined;
@@ -89,5 +107,6 @@ export const outlook = (voyage: Voyage, relief: Relief): Outlook | 'waiting' | u
       colours[i * 4 + 2] = colour & 255;
     }
   }
-  return { metres, colours, nearest };
+  dyeShallows(metres, colours);
+  return { metres, colours, growth: growthAt(lat0), nearest };
 };

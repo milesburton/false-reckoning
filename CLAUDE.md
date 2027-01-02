@@ -6,7 +6,7 @@ drawn on a 2D canvas (`src/view/globe.ts`); the view from the ship and the Earth
 - `npm run check` before every commit; conventional commits.
 - `src/sim/` is pure: no DOM, `Math.random` or mutation of state. Randomness is `hash(seed, day, id, salt)` with its own salt.
 - The real position never leaves `src/sim/`, nor does the true place of charted coast (`Atlas.coast`). Screens and captains get `known(voyage)` only,
-  and the view from the ship also gets `outlook(voyage, relief)`: heights by bearing and distance, never a place.
+  and the view from the ship also gets `outlook(voyage, relief)`: heights, colours and the kind of trees, by bearing and distance, never a place.
 - Everything that changes a voyage is a `Command`. The automatic captain gets no special powers.
 - Look at screenshots after changing anything visible (`node tools/shots.ts`).
 - Every historical claim needs a source, checked and recorded. Never write history from memory.
