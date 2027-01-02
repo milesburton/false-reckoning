@@ -1,8 +1,10 @@
 import groundPicture from '../assets/ground.webp';
+import lights from '../content/skies.json';
 import { type Outlook, RINGS, SPOKES } from '../sim/outlook.ts';
 import { angleBetween, turn } from '../sim/sphere.ts';
 import { boat, type Rig } from './boat.ts';
 import { BUILDS } from './builds.ts';
+import { CHOP_SIDE, chopAt, laceOf } from './chop.ts';
 import { type Eye, type Sight, sightOf } from './eye.ts';
 import { heelOf, hullOf, type Pose, pushOn, type Ride, ridden, settledOn } from './float.ts';
 import { GROUNDS, SIDE } from './ground.ts';
@@ -11,6 +13,8 @@ import {
   AIR,
   AIR_VERTEX,
   CASTING,
+  CHOP,
+  CHOP_VERTEX,
   LAND,
   LAND_VERTEX,
   RAIN,
@@ -22,6 +26,7 @@ import {
   TREE_VERTEX,
 } from './sea-shaders.ts';
 import { STRIDE } from './shape.ts';
+import { plainSky, SKIES, SKY_HIGH, SKY_WIDE, type SkyName, skyFor } from './skies.ts';
 import { drawTrees, TREE, treesOn } from './trees.ts';
 import { rarely, rolled, seaAt, unevenness, wavesFor, whiteFor } from './waves.ts';
 
@@ -55,7 +60,9 @@ export interface Sea {
   readonly trial: (scene: Scene) => number;
 }
 
-const SHADOW = 1536;
+const SHADOW = 2048;
+/** Pixels across the square of foam. */
+const LACE = 512;
 /** The swell of an ordinary day, and the height of a long one from bad weather. Both are made up. */
 const USUAL = { from: 330, height: 0.9 };
 const LONG = 2.4;
@@ -81,32 +88,6 @@ const fanOf = (spokes: number, rings: number) => {
     }
   return { corners, triangles };
 };
-/** A patch of small ripples that repeats: its slopes, and its height. */
-const ripplesOf = (size: number): Uint8Array => {
-  const sets = Array.from({ length: 44 }, (_, i) => {
-    const angle = i * 2.399;
-    const many = 2 + (i % 22) * 1.15;
-    const [x, y] = [Math.round(Math.cos(angle) * many), Math.round(Math.sin(angle) * many)];
-    return { x, y, tall: 1 / (2 + Math.hypot(x, y)) ** 1.15, start: i * 1.91 };
-  });
-  const values = new Uint8Array(size * size * 4);
-  for (let row = 0, i = 0; row < size; row++)
-    for (let col = 0; col < size; col++, i += 4) {
-      let [dx, dy, high] = [0, 0, 0];
-      for (const { x, y, tall, start } of sets) {
-        const a = ((x * col + y * row) / size) * 2 * Math.PI + start;
-        const c = Math.cos(a) * tall;
-        dx += c * x;
-        dy += c * y;
-        high += Math.sin(a) * tall;
-      }
-      values[i] = Math.max(0, Math.min(255, 128 + dx * 26));
-      values[i + 1] = Math.max(0, Math.min(255, 128 + dy * 26));
-      values[i + 2] = Math.max(0, Math.min(255, 128 + high * 95));
-      values[i + 3] = 255;
-    }
-  return values;
-};
 /** Only squares with some land in them are drawn. */
 export const landTriangles = (metres: Float32Array): Uint32Array => {
   const list: number[] = [];
@@ -128,11 +109,19 @@ const nearer = (from: number, to: number, share: number): number => from + (to -
 const swung = (from: number, to: number, share: number): number =>
   turn(from + (turn(to - from + 180) - 180) * share);
 
-/** The light moves slowly from morning to evening and back. It is not the ship's own clock, which runs too fast to watch. */
-const sunAt = (seconds: number): readonly [number, number, number] => {
-  const hour = Math.sin(seconds / 95 - 0.55);
-  const [round, up] = [(180 + 78 * hour) * RAD, (7 + 40 * (1 - hour * hour)) * RAD];
-  return [Math.sin(round) * Math.cos(up), Math.sin(up), -Math.cos(round) * Math.cos(up)];
+const PHOTOS = import.meta.glob<string>('../assets/skies/*.webp', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+});
+/** The bearing of the sun. It creeps round, and the clouds with it, far too slowly to notice. */
+const sunAt = (seconds: number): number => 215 + 8 * Math.sin(seconds / 300);
+/** Seconds for one sky to give way to another. */
+const CLEARS = 4;
+type Three = readonly [number, number, number];
+const mixed3 = (a: readonly number[], b: readonly number[], share: number): Three => {
+  const at = (i: number) => (a[i] as number) + ((b[i] as number) - (a[i] as number)) * share;
+  return [at(0), at(1), at(2)];
 };
 /** A box round the ship as the sun sees it, for her shadow. */
 const lampOf = (sun: readonly [number, number, number]): Float32Array => {
@@ -172,6 +161,7 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
   const water = programOf(gl, SEA_VERTEX, SEA);
   const coast = programOf(gl, LAND_VERTEX, LAND);
   const ship = programOf(gl, SHIP_VERTEX, SHIP, INPUTS);
+  const chopping = programOf(gl, CHOP_VERTEX, CHOP);
   const casting = programOf(gl, SHIP_VERTEX, CASTING, INPUTS);
   const wood = programOf(gl, TREE_VERTEX, TREE_LIT, ['corner', 'tree']);
   const rain = programOf(gl, AIR_VERTEX, RAIN);
@@ -242,10 +232,76 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
     return made;
   };
   texture(0, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, ripplesOf(256));
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, LACE, LACE, 0, gl.RED, gl.UNSIGNED_BYTE, laceOf(LACE));
   gl.generateMipmap(gl.TEXTURE_2D);
   const sharper = gl.getExtension('EXT_texture_filter_anisotropic');
-  if (sharper) gl.texParameteri(gl.TEXTURE_2D, sharper.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  const sharpen = () => {
+    if (sharper) gl.texParameteri(gl.TEXTURE_2D, sharper.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  };
+  sharpen();
+  /** Squares of small waves, drawn afresh for every picture. */
+  const deepColours =
+    gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float');
+  const chops = ([0, 1] as const).map((tile) => {
+    const made = texture(7 + tile, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    const levels = Math.log2(CHOP_SIDE) + 1;
+    gl.texStorage2D(gl.TEXTURE_2D, levels, deepColours ? gl.RGBA16F : gl.RGBA8, CHOP_SIDE, CHOP_SIDE);
+    sharpen();
+    const frame = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, made, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { tile, made, frame };
+  });
+  /** Two photographs of the sky, so that one can give way to the other. Plain until they come. */
+  const widest = Math.min(
+    SKY_WIDE,
+    gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
+    4 * Math.max(1024, screen.width * devicePixelRatio),
+  );
+  const skies = [6, 9].map((unit) => {
+    const made = texture(unit, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
+    const { wide, high, pixels } = plainSky();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, wide, high, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    return { unit, made, name: undefined as SkyName | undefined };
+  });
+  let fetching: SkyName | undefined;
+  /** Which photograph is on show, and how far the other has come. */
+  let showing = 0;
+  let fading = 0;
+  const fetchSky = (name: SkyName, onto: 0 | 1): void => {
+    fetching = name;
+    const url = PHOTOS[`../assets/skies/${name}.webp`] as string;
+    fetch(url)
+      .then((answer) => answer.blob())
+      .then((file) =>
+        createImageBitmap(
+          file,
+          widest < SKY_WIDE ? { resizeWidth: widest, resizeHeight: SKY_HIGH, resizeQuality: 'high' } : {},
+        ),
+      )
+      .then((picture) => {
+        const sky = skies[onto];
+        if (gl.isContextLost() || !sky) return;
+        gl.activeTexture(gl.TEXTURE0 + sky.unit);
+        gl.bindTexture(gl.TEXTURE_2D, sky.made);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        picture.close();
+        sky.name = name;
+        fetching = undefined;
+        arrived();
+      })
+      .catch(() => {
+        // The old sky stays. Another is tried when the weather changes.
+        failed.add(name);
+        fetching = undefined;
+      });
+  };
+  const failed = new Set<SkyName>();
   texture(1, gl.LINEAR, gl.REPEAT);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 1, 1, 0, gl.RED, gl.FLOAT, new Float32Array([-60]));
   texture(2, gl.LINEAR, gl.REPEAT);
@@ -461,7 +517,35 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
       // The eye keeps above whatever wave is under it.
       const under = seaAt(waves, phases, sight.at[0], sight.at[2]);
       const at = [sight.at[0], Math.max(sight.at[1], 1.8 + rough, under + 2.2), sight.at[2]] as const;
-      const sun = sunAt(time);
+      const bearing = sunAt(time);
+      const nextSky = skyFor(cover, wind.kind === 'storm');
+      const other = showing === 0 ? 1 : 0;
+      if (
+        skies[showing]?.name !== nextSky &&
+        skies[other]?.name !== nextSky &&
+        !fetching &&
+        !failed.has(nextSky)
+      )
+        fetchSky(nextSky, other);
+      const turning = skies[other]?.name === nextSky && skies[showing]?.name !== nextSky;
+      fading = turning ? (still || !skies[showing]?.name ? 1 : fading + seconds / CLEARS) : 0;
+      if (fading >= 1) {
+        showing = other;
+        fading = 0;
+      }
+      const [first, second] = [
+        skies[showing]?.name ?? nextSky,
+        skies[showing === 0 ? 1 : 0]?.name ?? nextSky,
+      ];
+      const up = nearer(lights[first].up, lights[second].up, fading) * RAD;
+      const sun: Three = [
+        Math.sin(bearing * RAD) * Math.cos(up),
+        Math.sin(up),
+        -Math.cos(bearing * RAD) * Math.cos(up),
+      ];
+      const sunlit = mixed3(SKIES[first].sun, SKIES[second].sun, fading);
+      const skylit = mixed3(lights[first].sky, lights[second].sky, fading);
+      const turnedBack = (name: SkyName) => (lights[name].round - bearing) / 360;
       const lamp = lampOf(sun);
       const hull = turnedBy(moment.course, moment.ride);
       const common = (program: Program): void => {
@@ -472,13 +556,18 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
         gl.uniform3f(program.at('above'), ...sight.up);
         gl.uniform2f(program.at('open'), sight.wide, sight.high);
         gl.uniform3f(program.at('sun'), ...sun);
+        gl.uniform3f(program.at('sunlit'), ...sunlit);
+        gl.uniform3f(program.at('skylit'), ...skylit);
+        gl.uniform3f(program.at('turned'), turnedBack(first), turnedBack(second), fading);
+        gl.uniform1i(program.at('skyA'), skies[showing]?.unit ?? 6);
+        gl.uniform1i(program.at('skyB'), skies[showing === 0 ? 1 : 0]?.unit ?? 9);
         gl.uniform1f(program.at('gloom'), moment.gloom);
         gl.uniform1f(program.at('cover'), moment.cover);
         gl.uniform1f(program.at('clear'), moment.clear);
         gl.uniform1f(program.at('time'), time);
         gl.uniform2f(program.at('drift'), ...drift);
         gl.uniformMatrix4fv(program.at('lamp'), false, lamp);
-        for (const [unit, name] of ['ripples', 'ground', 'tint', 'shadows', 'photos', 'pictures'].entries())
+        for (const [unit, name] of ['lace', 'ground', 'tint', 'shadows', 'photos', 'pictures'].entries())
           gl.uniform1i(program.at(name), unit);
       };
       const shipIn = (program: Program, casts: number): void => {
@@ -499,8 +588,22 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
       gl.viewport(0, 0, SHADOW, SHADOW);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       shipIn(casting, 1);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, shadow);
+      gl.disable(gl.DEPTH_TEST);
+      gl.viewport(0, 0, CHOP_SIDE, CHOP_SIDE);
+      gl.bindVertexArray(wide.made);
+      for (const { tile, made, frame } of chops) {
+        gl.activeTexture(gl.TEXTURE7 + tile);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+        chopping.use();
+        gl.uniform4fv(chopping.at('chops'), chopAt(tile, Math.round(moment.from / 5) * 5, metres, time));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindTexture(gl.TEXTURE_2D, made);
+        gl.generateMipmap(gl.TEXTURE_2D);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.enable(gl.DEPTH_TEST);
 
       gl.viewport(0, 0, across, tall);
       gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -539,6 +642,8 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
         steep > 1.1 ? Math.PI : Math.min(Math.PI, Math.atan(sight.wide / Math.cos(steep)) * 1.12 + 0.05);
       gl.uniform2f(water.at('fan'), eye.facing * RAD, round);
       gl.uniform2f(water.at('rings'), 1.2, (60000 / 1.2) ** (1 / fan.rings));
+      gl.uniform1i(water.at('chopA'), 7);
+      gl.uniform1i(water.at('chopB'), 8);
       gl.uniform1i(water.at('land'), land ? 1 : 0);
       const white = whiteFor(metres);
       gl.uniform1f(water.at('wind'), metres);

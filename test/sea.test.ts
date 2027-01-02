@@ -4,10 +4,12 @@ import { RINGS, SPOKES } from '../src/sim/outlook.ts';
 import { angleBetween } from '../src/sim/sphere.ts';
 import { boat, type Rig } from '../src/view/boat.ts';
 import { BUILDS } from '../src/view/builds.ts';
+import { CHOPS, chopAt, chopFor, laceOf, ruffled, TILES } from '../src/view/chop.ts';
 import { bearingAt, settled, sightOf } from '../src/view/eye.ts';
 import { heelOf, hullOf, pushOn, ridden, settledOn } from '../src/view/float.ts';
 import { landTriangles } from '../src/view/sea.ts';
 import { STRIDE } from '../src/view/shape.ts';
+import { skyFor } from '../src/view/skies.ts';
 import { TREE, treesOn, wooded } from '../src/view/trees.ts';
 import { rarely, rolled, seaAt, seaFor, unevenness, wavesFor, whiteFor } from '../src/view/waves.ts';
 
@@ -273,5 +275,37 @@ describe('the trees', () => {
       expect(list[i + 1]).toBeGreaterThanOrEqual(30);
       expect(list[i + 3]).toBeGreaterThanOrEqual(4);
     }
+  });
+});
+
+describe('the surface of the sea', () => {
+  it('has small waves that fit their square a whole number of times', () => {
+    for (const tile of [0, 1] as const)
+      for (const { across } of chopFor(tile, 73)) {
+        expect(across.every(Number.isInteger)).toBe(true);
+        expect(Math.hypot(...across)).toBeGreaterThan(0);
+      }
+  });
+  it('is as rough as the wind makes it', () => {
+    for (const metres of [3, 12]) {
+      const waves = chopAt(1, 200, metres, 40);
+      let sum = 0;
+      for (let i = 0; i < CHOPS; i++) sum += (waves[i * 4 + 3] as number) ** 2 / 2;
+      expect(sum).toBeCloseTo(ruffled(metres) * TILES[1].share, 5);
+    }
+  });
+  it('has foam with holes in it', () => {
+    const lace = laceOf(64);
+    expect(Math.min(...lace)).toBeLessThan(60);
+    expect(Math.max(...lace)).toBeGreaterThan(200);
+  });
+  it('lies under the sky of the day', () => {
+    expect([0.1, 0.5, 0.8, 1].map((cloud) => skyFor(cloud, false))).toEqual([
+      'clear',
+      'fair',
+      'broken',
+      'grey',
+    ]);
+    expect(skyFor(0.1, true)).toBe('storm');
   });
 });

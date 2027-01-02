@@ -25,3 +25,4 @@ Added since:
 - **Going to the ship by itself** for landfalls and storms. Done.
 - **A sea and ships that move by real sums**: waves from the recorded wind, and hulls that float by their own weight and shape. Done.
 - **Sailing by real forces**: speed from the wind, the sails and the hull. Done.
+- **Photographed skies, and water lit by them**, with real wood and canvas on the ship. Done.

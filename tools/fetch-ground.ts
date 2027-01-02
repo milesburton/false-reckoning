@@ -1,4 +1,4 @@
-/** Makes src/assets/ground.webp: four photographs of ground, one above another. See the credits page of the docs. */
+/** Makes src/assets/ground.webp: photographs of ground, wood and canvas, one above another. See the credits page of the docs. */
 import sharp from 'sharp';
 import { GROUNDS, SIDE } from '../src/view/ground.ts';
 
@@ -18,6 +18,6 @@ const { size } = await sharp({
   create: { width: SIDE, height: SIDE * photos.length, channels: 3, background: '#000' },
 })
   .composite(photos.map((input, i) => ({ input, left: 0, top: i * SIDE })))
-  .webp({ quality: 72 })
+  .webp({ quality: 78 })
   .toFile('src/assets/ground.webp');
 console.log(`ground.webp: ${Math.round(size / 1024)} KB`);

@@ -488,23 +488,92 @@ const basketOf = ({ at, sail, top }: Mast): readonly [number, number] => {
   return [topOf(at, y), y];
 };
 
+/** Half widths from hem to neck of a belted tunic: how high, across the shoulders, and front to back. */
+const TUNIC = [
+  [0.62, 0.2, 0.15],
+  [0.8, 0.185, 0.14],
+  [0.98, 0.15, 0.11],
+  [1.02, 0.145, 0.105],
+  [1.18, 0.18, 0.125],
+  [1.36, 0.215, 0.12],
+  [1.44, 0.17, 0.095],
+  [1.49, 0.06, 0.06],
+] as const;
 const person = ([x, y, z]: Spot, i: number, { sheet, pole }: Workshop): void => {
   const clothes = CLOTHES[i % CLOTHES.length] as Shade;
-  for (const leg of [-0.11, 0.11])
-    pole([x, y, z + leg], [x, y + 0.75, z + leg * 0.8], 0.09, 0.11, CLOTHES[4] as Shade, 6);
-  pole([x, y + 0.7, z], [x, y + 1.05, z], 0.2, 0.19, clothes);
-  pole([x, y + 1.05, z], [x, y + 1.42, z], 0.19, 0.24, clothes);
-  for (const arm of [-1, 1])
-    pole([x, y + 1.38, z + arm * 0.26], [x + 0.18, y + 0.85, z + arm * 0.33], 0.075, 0.055, clothes, 6);
+  const hose = CLOTHES[(i * 2 + 3) % CLOTHES.length] as Shade;
+  const cap = CLOTHES[(i * 3 + 1) % CLOTHES.length] as Shade;
+  const size = 0.94 + 0.1 * scattered(i, 0.618);
+  const facing = scattered(i, 0.414) * 2 * Math.PI;
+  const [fs, fc] = [Math.sin(facing), Math.cos(facing)];
+  /** Ahead of somebody, up, and to their right. They lean a little, as people on a moving deck do. */
+  const on = (ahead: number, up: number, right: number): Spot => {
+    const bent = ahead + 0.05 * up * up;
+    return [x + (bent * fc - right * fs) * size, y + up * size, z + (bent * fs + right * fc) * size];
+  };
+  const step = 0.07 + 0.08 * scattered(i, 0.73);
+  for (const side of [-1, 1]) {
+    const knee = on(side * step * 0.6 + 0.05, 0.4, side * 0.1);
+    pole(on(0, 0.75, side * 0.085), knee, 0.085, 0.06, hose, 7);
+    pole(knee, on(side * step - 0.03, 0.05, side * 0.11), 0.06, 0.042, hose, 7);
+    pole(
+      on(side * step - 0.06, 0.03, side * 0.11),
+      on(side * step + 0.17, 0.02, side * 0.12),
+      0.05,
+      0.035,
+      ROPE,
+      6,
+    );
+    // One arm in three reaches up for a rope, and the rest hang bent.
+    const reach = (i + (side > 0 ? 1 : 0)) % 3 === 0;
+    const shoulder = on(0, 1.38, side * 0.19);
+    const elbow = reach ? on(0.16, 1.3, side * 0.3) : on(-0.05, 1.1, side * 0.27);
+    const hand = reach ? on(0.3, 1.52, side * 0.24) : on(0.17, 0.96, side * 0.2);
+    pole(shoulder, elbow, 0.066, 0.05, clothes, 7);
+    pole(elbow, hand, 0.05, 0.034, clothes, 7);
+    pole(
+      hand,
+      on(reach ? 0.33 : 0.25, reach ? 1.6 : 0.94, side * (reach ? 0.23 : 0.18)),
+      0.036,
+      0.026,
+      SKIN,
+      6,
+    );
+  }
   sheet(
+    12,
+    14,
+    (u, v) => {
+      const at = v * (TUNIC.length - 1);
+      const k = Math.min(TUNIC.length - 2, Math.floor(at));
+      const [low, high] = [TUNIC[k], TUNIC[k + 1]] as [(typeof TUNIC)[number], (typeof TUNIC)[number]];
+      const part = at - k;
+      const round = u * 2 * Math.PI;
+      // Loose cloth hangs in folds.
+      const fold = 1 + 0.07 * Math.max(0, 1 - v * 2) * Math.sin(round * 5 + i);
+      return on(
+        Math.sin(round) * mix(low[2], high[2], part) * fold,
+        mix(low[0], high[0], part),
+        Math.cos(round) * mix(low[1], high[1], part) * fold,
+      );
+    },
+    (_, v) => (Math.abs(v - 0.36) < 0.05 ? ROPE : clothes),
+  );
+  pole(on(0, 1.45, 0), on(0.02, 1.56, 0), 0.052, 0.05, SKIN, 7);
+  sheet(
+    12,
     10,
-    7,
-    (u, v) => [
-      x + 0.13 * Math.sin(v * Math.PI) * Math.cos(u * 2 * Math.PI),
-      y + 1.6 + 0.16 * Math.cos(v * Math.PI),
-      z + 0.13 * Math.sin(v * Math.PI) * Math.sin(u * 2 * Math.PI),
-    ],
-    (_, v) => (v < 0.4 ? (CLOTHES[(i * 3 + 1) % CLOTHES.length] as Shade) : SKIN),
+    (u, v) => {
+      const [round, down] = [u * 2 * Math.PI, v * Math.PI];
+      const jaw = 1 - 0.28 * clamped((v - 0.55) / 0.45);
+      const hat = v < 0.42 ? 1.14 : 1;
+      return on(
+        0.03 + 0.1 * Math.sin(down) * Math.sin(round) * jaw * hat,
+        1.66 + 0.125 * Math.cos(down) * hat,
+        0.078 * Math.sin(down) * Math.cos(round) * jaw * hat,
+      );
+    },
+    (u, v) => (v < 0.42 ? cap : Math.sin(u * 2 * Math.PI) < -0.1 && v < 0.75 ? ROPE : SKIN),
   );
 };
 /** Where people stand: along the hull, and out to the side. The first is at the helm and the second keeps the lookout. */

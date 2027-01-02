@@ -1,4 +1,6 @@
 import { FURTHEST, RINGS, SPOKES } from '../sim/outlook.ts';
+import { CHOPS, TILES } from './chop.ts';
+import { BRIGHTEST, SKY_BEND } from './skies.ts';
 import { KINDS, SHAPES } from './trees.ts';
 import { WAVES } from './waves.ts';
 
@@ -22,6 +24,11 @@ uniform vec3 above;
 uniform vec2 open; // half the picture's width and height, one metre away
 uniform vec3 sun;
 uniform float gloom;
+uniform sampler2D skyA;
+uniform sampler2D skyB;
+uniform vec3 turned; // how far round each photograph is turned, and how much of the second shows
+uniform vec3 sunlit; // what the sun gives a surface that faces it
+uniform vec3 skylit; // what the whole sky gives level ground
 uniform float cover;
 uniform float clear; // 0 while land is hidden in haze
 uniform float time;
@@ -49,26 +56,21 @@ float layers(vec2 p) {
   }
   return sum;
 }
-vec3 sunlight() {
-  float low = smoothstep(0.45, 0.02, sun.y);
-  return mix(vec3(1.0, 0.94, 0.83) * 2.9, vec3(1.0, 0.52, 0.22) * 2.1, low) * (1.0 - 0.88 * gloom);
+vec3 sunlight() { return sunlit; }
+/** Light from the whole sky at once. */
+vec3 skylight() { return skylit; }
+vec3 photographed(sampler2D sky, float at, float up, float blur) {
+  vec3 c = textureLod(sky, vec2(at, up), blur).rgb;
+  return c * c * ${BRIGHTEST}.0;
 }
-vec3 skyAt(vec3 way) {
-  float up = max(0.0, way.y);
-  float low = smoothstep(0.4, 0.02, sun.y);
-  float near = max(0.0, dot(way, sun));
-  vec3 top = mix(vec3(0.085, 0.22, 0.5), vec3(0.09, 0.14, 0.3), low);
-  vec3 edge = mix(vec3(0.5, 0.66, 0.8), vec3(0.62, 0.46, 0.38), low);
-  edge = mix(edge, vec3(1.0, 0.5, 0.2), low * 0.75 * pow(near, 5.0));
-  vec3 sky = mix(edge, top, 1.0 - exp(-up * 4.2));
-  sky += sunlight() * (0.05 * pow(near, 8.0) + 0.16 * pow(near, 90.0));
-  vec3 grey = mix(vec3(0.27, 0.3, 0.33), vec3(0.1, 0.115, 0.135), 1.0 - exp(-up * 3.0));
-  return mix(sky, grey, gloom);
+/** The sky in a direction, from the photographs. Each step of blur doubles how much of it is averaged. */
+vec3 skyAt(vec3 way, float blur) {
+  float up = 1.0 - pow(clamp(asin(clamp(way.y, 0.0, 1.0)) / 1.5707963, 0.0, 1.0), ${SKY_BEND});
+  float round_ = atan(way.x, -way.z) / 6.2831853;
+  vec3 first = photographed(skyA, round_ + turned.x, up, blur);
+  return turned.z <= 0.0 ? first : mix(first, photographed(skyB, round_ + turned.y, up, blur), turned.z);
 }
-/** Light from the whole sky at once, which is paler than straight up. */
-vec3 skylight() {
-  return mix(skyAt(vec3(0.0, 1.0, 0.0)), skyAt(normalize(vec3(-sun.x, 0.15, -sun.z))), 0.6) * vec3(1.08, 1.0, 0.9);
-}
+vec3 skyAt(vec3 way) { return skyAt(way, 6.0); }
 vec3 hazed(vec3 colour, vec3 at, float reach) {
   vec3 way = at - eye;
   float far = length(way);
@@ -121,27 +123,34 @@ in vec3 way;
 out vec4 colour;
 void main() {
   vec3 look = normalize(way);
-  vec3 sky = skyAt(look);
-  float disc = smoothstep(0.99989, 0.99996, dot(look, sun));
-  sky += sunlight() * disc * 9.0 * (1.0 - gloom);
-  if (look.y > 0.004) {
-    // Clouds lie on a level ceiling that falls away towards the horizon.
-    float far = 1.0 / (look.y + 0.075);
-    vec2 at = look.xz * far * 1.5 + drift * 0.00022 + time * vec2(0.0011, 0.0005);
-    float bend = layers(at * 0.7 + 4.0);
-    float thick = layers(at * vec2(1.1, 1.5) + bend * 1.5);
-    float toSun = layers((at + normalize(sun.xz + 0.001) * 0.16) * vec2(1.1, 1.5) + bend * 1.5);
-    float least = mix(0.66, 0.3, max(cover, gloom));
-    float cloud = smoothstep(least, least + 0.2, thick);
-    float lit = clamp(0.62 + (thick - toSun) * 3.2, 0.12, 1.0);
-    float low = smoothstep(0.4, 0.02, sun.y);
-    vec3 white = mix(vec3(0.36, 0.43, 0.54), sunlight() * 0.42 + 0.06, lit) * mix(1.0, 0.8, low);
-    white = mix(white, vec3(0.1, 0.115, 0.135) + 0.2 * lit, gloom);
-    // Thin edges let the sun through.
-    white += sunlight() * pow(max(0.0, dot(look, sun)), 24.0) * (1.0 - cloud) * 0.5;
-    sky = mix(sky, mix(white, skyAt(look), exp(-look.y * 11.0) * 0.75), cloud * smoothstep(0.004, 0.09, look.y));
-  }
+  vec3 sky = skyAt(look, 0.0);
+  float near = max(0.0, dot(look, sun));
+  sky += sunlit * (4.0 * smoothstep(0.99985, 0.99997, near) + 0.05 * pow(near, 400.0));
   colour = shown(sky);
+}`;
+
+/** Draws the small waves into a square: their slopes, and the squares of those, so that far off they still count as rough. */
+export const CHOP_VERTEX = `#version 300 es
+in vec3 corner;
+out vec2 on;
+void main() {
+  on = corner.xy * 0.5 + 0.5;
+  gl_Position = vec4(corner.xy, 0.0, 1.0);
+}`;
+export const CHOP = `#version 300 es
+precision highp float;
+uniform vec4 chops[${CHOPS}];
+in vec2 on;
+out vec4 slope;
+void main() {
+  vec2 s = vec2(0.0);
+  for (int i = 0; i < ${CHOPS}; i++) {
+    vec4 w = chops[i];
+    float a = 6.2831853 * dot(w.xy, on) + w.z;
+    // Crests are sharper than hollows.
+    s += normalize(w.xy) * w.w * (cos(a) + 0.25 * sin(2.0 * a));
+  }
+  slope = vec4(s, s * s);
 }`;
 
 const SWELL = `
@@ -179,7 +188,9 @@ ${SWELL}
 ${SHADE}
 in vec3 at;
 in vec2 flat_;
-uniform sampler2D ripples;
+uniform sampler2D lace;
+uniform sampler2D chopA;
+uniform sampler2D chopB;
 uniform sampler2D ground;
 uniform bool land;
 uniform float wind; // metres a second
@@ -208,43 +219,67 @@ void main() {
   float crest = 0.0;
   float pinch = 0.0;
   float usual = 0.0001;
+  // Waves too far off to be seen one by one still make the water rough.
+  float unseen = 0.0;
   for (int i = 0; i < ${WAVES}; i++) {
     vec4 w = waves[i];
     float keep = 1.0 - smoothstep(0.25, 0.9, foot * w.z / 6.2831853);
     float a = w.z * dot(w.xy, flat_) + phases[i];
-    slope += w.xy * w.z * w.w * keep * cos(a);
-    pinch += w.z * w.w * keep * sin(a);
-    usual += pow(w.z * w.w * keep, 2.0) * 0.5;
+    float steep = w.z * w.w;
+    slope += w.xy * steep * keep * cos(a);
+    pinch += steep * keep * sin(a);
+    usual += pow(steep * keep, 2.0) * 0.5;
+    unseen += steep * steep * 0.5 * (1.0 - keep * keep);
     crest += w.w * keep * sin(a);
   }
   vec2 moving = flat_ + drift;
-  vec2 blown = vec2(time * 0.7, time * 0.45);
-  vec3 r1 = texture(ripples, (moving + blown) / 31.0).xyz - 0.5;
-  vec3 r2 = texture(ripples, (moving.yx * vec2(1.0, -1.0) - blown * 0.6) / 11.3).xyz - 0.5;
-  vec3 r3 = texture(ripples, (moving + blown * 2.0) / 173.0).xyz - 0.5;
-  float rough = 0.22 + 0.78 * sqrt(min(1.6, wind / 10.0));
-  // Patches of darker and smoother water, where gusts have and have not reached.
-  float gusts = 0.65 + 0.7 * layers(moving / 260.0 + time * 0.01);
-  vec3 r4 = texture(ripples, (moving.yx + blown * 1.4) / 4.3).xyz - 0.5;
-  vec2 fine = (r1.xy * 0.42 + r2.xy * 0.3 + r3.xy * 0.3 + r4.xy * 0.26) * rough * gusts;
-  vec3 n = normalize(vec3(-slope.x - fine.x, 1.0, -slope.y - fine.y));
+  // Gusts ruffle some patches more than others, which also hides that the small waves repeat.
+  float gusts = 0.72 + 0.62 * layers(moving / 140.0 + time * 0.012);
+  vec4 a1 = texture(chopA, moving / ${TILES[0].size}.0);
+  vec2 over = mat2(0.8, 0.6, -0.6, 0.8) * moving;
+  vec4 b1 = texture(chopB, over / ${TILES[1].size});
+  vec2 fine = (a1.xy + b1.xy * mat2(0.8, 0.6, -0.6, 0.8)) * gusts;
+  float rough2 = (dot(a1.zw - a1.xy * a1.xy, vec2(0.5)) + dot(b1.zw - b1.xy * b1.xy, vec2(0.5))) * gusts * gusts + unseen * 0.5;
+  rough2 = max(rough2, 0.00012);
+  float rough = sqrt(rough2);
+  vec2 s = slope + fine;
+  vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
 
   float shadow = far < 400.0 ? lightAt(at, 0.002) : 1.0;
-  // Far water is seen only on the sides of waves that face the eye, so it never becomes a mirror.
-  float facing = max(dot(n, -look), 0.03 + 0.1 * rough * smoothstep(40.0, 2500.0, far));
-  float mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+  vec3 light = sunlight() * shadow;
+  vec3 falls = light * max(0.0, sun.y) + skylight() * mix(0.6, 1.0, shadow);
+
+  // How much is mirror and how much is window, averaged over the slopes in one pixel (after Bruneton and others, 2010).
+  float facing = clamp(dot(n, -look), 0.0, 1.0);
+  float mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0 * exp(-2.69 * rough)) / (1.0 + 22.7 * pow(rough, 1.5));
   vec3 bounce = reflect(look, n);
-  bounce.y = abs(bounce.y) + 0.04 + 0.16 * rough * smoothstep(40.0, 3000.0, far);
+  // Slopes that face away are hidden behind those that do not, so rough water mirrors higher sky.
+  bounce.y = abs(bounce.y) + rough * (1.0 - facing) * 1.3;
   bounce = normalize(bounce);
-  vec3 light = sunlight();
-  vec3 above_ = skylight();
-  vec3 deep = mix(vec3(0.006, 0.038, 0.068), vec3(0.016, 0.033, 0.04), gloom) * (0.5 + 1.1 * max(0.0, sun.y)) * mix(1.0, 0.75, gloom);
-  float thin = clamp(crest / crests.x * 0.4 + 0.35, 0.0, 1.0);
+  vec3 mirrored = skyAt(bounce, log2(1.0 + 2200.0 * rough));
+  // The ship in the water.
+  if (far < 400.0) {
+    vec2 side = vec2(-course.y, course.x);
+    float across = dot(bounce.xz, side);
+    float t = -aside / (abs(across) < 0.001 ? 0.001 : across);
+    vec3 hit = at + bounce * t;
+    float place = dot(hit.xz, course) / rise.y;
+    float soft = 0.08 + rough;
+    float in_ = t > 0.0 ? smoothstep(1.0 + soft, 1.0 - soft, abs(place)) : 0.0;
+    float up = hit.y - rise.x;
+    mirrored = mix(mirrored, falls * vec3(0.07, 0.05, 0.035), in_ * smoothstep(3.4 + soft * 8.0, 2.6 - soft * 8.0, up));
+    mirrored = mix(mirrored, falls * vec3(0.42, 0.39, 0.33), 0.45 * in_ * smoothstep(0.75, 0.55, abs(place)) * smoothstep(3.0, 5.0, up) * smoothstep(15.0, 11.0, up));
+  }
+
+  // Light that comes back up out of deep, clear water, and through the thin tops of waves.
+  vec3 deep = mix(vec3(0.0035, 0.0165, 0.031), vec3(0.008, 0.02, 0.025), gloom);
+  float lifted = clamp(crest / crests.x * 0.35 + 0.2, 0.0, 1.0);
   float through = pow(max(0.0, dot(look, normalize(vec3(sun.x, 0.0, sun.z)))), 3.0);
-  vec3 water = deep + mix(vec3(0.006, 0.075, 0.075), vec3(0.014, 0.045, 0.043), gloom) * (0.25 + thin * (0.55 + 1.6 * through)) * (0.35 + 0.3 * light.g) * (0.5 + 0.5 * shadow);
+  vec3 water = deep * falls + vec3(0.004, 0.022, 0.02) * lifted * (falls * 0.45 + light * through * 0.9) * smoothstep(0.05, 0.3, length(s));
 
   // Shallows over pale sand, and surf where the land begins.
   float foam = 0.0;
+  float holes = texture(lace, moving / 7.3).r * 0.6 + texture(lace, over / 2.9).r * 0.4;
   if (land) {
     float miles = realMiles(length(at.xz) / 1852.0);
     float ring = log(miles / 0.4) / log(${FURTHEST}.0 / 0.4) * ${RINGS - 1}.0;
@@ -253,52 +288,48 @@ void main() {
       vec2 spot = vec2(spoke, (max(0.0, ring) + 0.5) / ${RINGS}.0);
       float bed = -textureLod(ground, spot, 0.0).r;
       float bright = exp(-max(0.0, bed) / 7.0) * clear;
-      vec3 sand = vec3(0.1, 0.36, 0.34) * (0.25 + 0.26 * light.g);
-      water = mix(water, sand, bright * 0.8);
-      foam += smoothstep(2.5, 0.0, bed + r3.z * 3.0) * (0.35 + 0.65 * noise(moving / 9.0 + time * 0.4)) * clear * smoothstep(0.5, 1.0, ring);
+      water = mix(water, vec3(0.05, 0.2, 0.19) * falls, bright * 0.8);
+      foam += smoothstep(2.5, 0.0, bed + (noise(moving / 23.0) - 0.5) * 2.0) * (0.35 + 0.65 * noise(moving / 9.0 + time * 0.4)) * clear * smoothstep(0.5, 1.0, ring);
     }
   }
-
-  vec3 all = mix(water, skyAt(bounce) * (0.8 + 0.2 * shadow), mirror);
-  // The sun's path on the water.
+  vec3 all = water * (1.0 - mirror) + mirrored * mirror;
+  // The sun's glitter: the share of slopes that throw it at the eye.
   vec3 halfway = normalize(sun - look);
-  float gloss = mix(420.0, 46.0, smoothstep(20.0, 1500.0, far));
-  float glint = pow(max(0.0, dot(n, halfway)), gloss) * (gloss + 8.0) / 60.0;
-  all += light * glint * mirror * 2.4 * shadow * (1.0 - gloom * 0.9);
+  vec2 wanted = -halfway.xz / halfway.y;
+  float spread2 = rough2 + 0.0006;
+  float share = exp(-dot(wanted - s, wanted - s) / (2.0 * spread2)) / (6.2831853 * spread2);
+  float glass = 0.02 + 0.98 * pow(1.0 - clamp(dot(halfway, -look), 0.0, 1.0), 5.0);
+  all += min(vec3(14.0), light * 3.1416 * glass * share / (4.0 * max(0.08, facing) * pow(halfway.y, 4.0)));
 
-  // Only the highest crests break, as many as the wind would make. Far off they are an even paleness.
-  float froth = 0.5 + r1.z + r2.z * 0.8;
-  float lace = smoothstep(0.35, 0.95, froth);
-  // A crest breaks when the water in it is flung about too hard, so steepness counts as much as height.
-  float high = (crest / crests.x + pinch / sqrt(usual)) * 0.56 + (froth - 0.5) * 0.9;
+  // Only the highest and steepest crests break, as many as the wind would make. Far off they are an even paleness.
   float near = smoothstep(2200.0, 300.0, far);
-  foam += smoothstep(crests.y - 0.1, crests.y + 0.5, high) * lace * 1.3 * near;
+  float high = (crest / crests.x + pinch / sqrt(usual)) * 0.56 + (layers(moving / 3.0) - 0.5) * 1.6;
+  foam += smoothstep(crests.y - 0.15, crests.y + 0.75, high) * near * mix(1.0, 0.35, smoothstep(80.0, 500.0, far));
   // What is left behind after a crest has broken.
-  foam += min(0.5, crests.z * 7.0) * smoothstep(crests.y - 2.0, crests.y, high + layers(moving * vec2(0.07, 0.09)) - 0.5) * lace * 0.5 * near;
+  foam += min(0.34, crests.z * 7.0) * smoothstep(crests.y - 2.2, crests.y, high) * near;
   foam += crests.z * 1.5 * (1.0 - near);
   // A gale draws the foam out into long streaks down the wind.
   vec2 down = waves[2].xy;
   float streak = layers(vec2(dot(moving, down) / 45.0, dot(moving, vec2(-down.y, down.x)) / 3.2));
-  foam += smoothstep(11.0, 20.0, wind) * smoothstep(0.5, 0.72, streak) * (0.3 + 0.7 * lace) * 0.55 * smoothstep(1500.0, 150.0, far);
+  foam += smoothstep(11.0, 20.0, wind) * smoothstep(0.5, 0.72, streak) * 0.42 * smoothstep(1500.0, 150.0, far);
   // The ship's own wake: white at the bow, a spreading V, and a smooth track astern.
   if (pace > 0.0 && far < 1200.0) {
     float back = rise.y - ahead_;
-    float side = abs(aside);
+    float out_ = abs(aside);
     if (back > 0.0) {
-      float hull = beam(clamp(along, -1.0, 1.0));
-      float edge = abs(along) < 1.0 ? hull : hull * (1.0 + 0.0 * back);
+      float wall = beam(clamp(along, -1.0, 1.0));
       float arm = 0.6 + back * 0.24;
-      float v = smoothstep(0.9 + back * 0.035, 0.0, abs(side - arm - 1.2)) * exp(-back / 46.0);
-      float skirt = back < rise.y * 2.0 ? smoothstep(1.5, 0.0, side - edge) * 0.75 : 0.0;
-      float trail = back > rise.y * 1.85 ? smoothstep(plan.x * 0.9 + back * 0.03, 1.0, side) * exp(-(back - rise.y * 1.85) / 70.0) : 0.0;
-      // Churned water is full of holes.
-      float torn = smoothstep(0.38, 0.75, 0.5 + r4.z * 0.9 + r2.z * 0.7 + 0.35 * (layers(moving * 0.8) - 0.5));
-      foam += (v * 0.55 + skirt + trail * 0.7) * torn * 1.1 * pace;
+      float v = smoothstep(1.1 + back * 0.035, 0.0, abs(out_ - arm - 1.2)) * exp(-back / 30.0);
+      float skirt = back < rise.y * 2.0 ? smoothstep(1.1, 0.0, out_ - wall) : 0.0;
+      float trail = back > rise.y * 1.85 ? smoothstep(plan.x * 0.9 + back * 0.03, 0.4, out_) * exp(-(back - rise.y * 1.85) / 45.0) : 0.0;
+      foam += (v * 0.4 + skirt * 0.62 + trail * 0.62) * (0.55 + 0.9 * layers(moving * 0.6)) * pace;
     }
   }
   foam = clamp(foam, 0.0, 1.0);
-  vec3 froths = light * (0.16 + 0.26 * max(0.0, sun.y)) * shadow + above_ * 0.55;
-  all = mix(all, mix(froths, vec3(0.34, 0.37, 0.39), gloom), foam * 0.88);
+  // Thin foam is lace, and thick foam is white nearly all over. Far off only its average is seen.
+  float torn = smoothstep(1.0 - foam, 1.25 - foam * 0.75, holes + 0.12);
+  float white = mix(torn, foam, smoothstep(60.0, 500.0, far)) * smoothstep(0.0, 0.08, foam);
+  all = mix(all, falls * (0.62 + 0.25 * holes), white * 0.9);
   colour = shown(hazed(all, at, 46000.0));
 }`;
 
@@ -524,43 +555,89 @@ void main() {
 }`;
 export const SHIP = `${COMMON}
 ${SHADE}
+precision highp sampler2DArray;
+uniform sampler2DArray photos;
 in vec3 at;
 in vec3 up;
 in vec3 dye;
 in vec3 grain;
 in vec3 aboard;
 out vec4 colour;
+/** A photograph's colours with its average taken out. */
+vec3 worn(float which, vec2 p) {
+  vec3 seen = texture(photos, vec3(p, which)).rgb / textureLod(photos, vec3(0.5, 0.5, which), 9.0).rgb;
+  return mix(vec3(dot(seen, vec3(0.3, 0.55, 0.15))), seen, 0.5);
+}
+/** Turns a surface as if its light parts stood proud of its dark ones (after Mikkelsen, 2010). */
+vec3 raised(vec3 n, float high) {
+  vec3 across = dFdx(at);
+  vec3 down = dFdy(at);
+  vec3 r1 = cross(down, n);
+  vec3 r2 = cross(n, across);
+  float flat_ = dot(across, r1);
+  vec3 rises = sign(flat_) * (dFdx(high) * r1 + dFdy(high) * r2);
+  return normalize(abs(flat_) * n - rises);
+}
 void main() {
   vec3 look = normalize(at - eye);
+  float far = length(at - eye);
   vec3 n = normalize(up);
   if (dot(n, look) > 0.0) n = -n;
   vec3 base = dye;
   float made = floor(grain.z + 0.5);
   float fine = clamp(1.0 - fwidth(grain.x) * 1.6, 0.0, 1.0);
+  float height = 0.0;
+  float shine = 0.12;
   if (made == 1.0 || made == 2.0) {
-    float seam = smoothstep(0.1, 0.0, abs(fract(grain.x) - 0.5) - 0.4);
     float plank = floor(grain.x);
-    base *= 1.0 + fine * (0.3 * chance(vec2(plank, floor(grain.y / 3.0 + plank * 0.37))) - 0.15);
-    base *= 1.0 + 0.3 * fine * (noise(vec2(grain.x * 6.0, grain.y * 0.9)) - 0.5);
-    base *= mix(1.0, 0.55 + 0.45 * seam, fine);
+    // Each plank is cut from another part of the tree, and ends somewhere along the hull.
+    float joint = grain.y / 4.3 + chance(vec2(plank, 3.0));
+    float piece = chance(vec2(plank, floor(joint)));
+    vec3 wood = worn(4.0, vec2(grain.x * 0.21 + piece * 5.0, grain.y * 0.42 + piece * 9.0));
+    base *= mix(vec3(1.0), wood, 0.85) * (0.78 + 0.44 * piece);
+    float edge = abs(fract(grain.x) - 0.5);
+    float end = abs(fract(joint) - 0.5) * 4.3;
+    float seam = smoothstep(0.5, 0.44, edge) * smoothstep(2.15, 2.12, end);
+    base *= mix(1.0, 0.25 + 0.75 * seam, fine);
+    // Heads of the nails that hold each plank.
+    vec2 nail = vec2((edge - 0.3) * 0.22, (fract(grain.y / 0.8) - 0.5) * 0.8);
+    base *= mix(1.0, 0.6 + 0.4 * smoothstep(0.008, 0.016, length(nail)), fine * smoothstep(30.0, 12.0, far));
+    height = (wood.g * 0.006 + seam * 0.012) * fine;
+    // Salt, and dark runs of wet from the rail.
+    float runs = layers(vec2(aboard.x * 3.1, aboard.y * 0.35));
+    if (made == 1.0) base *= 0.62 + 0.75 * runs;
+    else base *= 0.75 + 0.5 * layers(aboard.xz * 1.7);
+  } else if (made == 3.0) {
+    vec3 weave = worn(5.0, grain.xy * 1.6);
+    float seam = smoothstep(0.02, 0.05, abs(fract(grain.x) - 0.5));
+    base *= mix(vec3(1.0), weave, 0.35 * smoothstep(70.0, 20.0, far));
+    base *= mix(1.0, 0.72 + 0.28 * seam, fine) * (0.72 + 0.56 * layers(grain.xy * vec2(0.9, 0.35)));
+    // Creases that run from the corners.
+    height = 0.05 * layers(vec2(grain.x * 0.9 + grain.y * 0.25, grain.y * 0.3)) + 0.006 * seam;
+    shine = 0.0;
+  } else {
+    base *= mix(vec3(1.0), worn(4.0, vec2(grain.x * 0.5, grain.y * 0.3)), 0.6);
   }
-  if (made == 3.0) {
-    float seam = smoothstep(0.03, 0.06, abs(fract(grain.x) - 0.5));
-    base *= mix(1.0, 0.84 + 0.16 * seam, fine) * (0.9 + 0.2 * noise(grain.xy * 1.3));
-  }
-  float shadow = lightAt(at + n * 0.06, 0.0012);
+  n = raised(n, height);
+  float wet = smoothstep(1.5, 0.3, at.y + 0.5 * noise(aboard.xz * vec2(1.3, 0.1) + time * 0.2)) * step(made, 1.5);
+  base *= mix(1.0, 0.42, wet);
+  float shadow = lightAt(at + normalize(up) * sign(dot(up, -look)) * 0.06, 0.0012);
   float lit = max(0.0, dot(n, sun)) * shadow;
+  vec3 over = skyAt(normalize(vec3(n.x, max(n.y, 0.0) + 0.25, n.z)), 10.0);
+  // Light from below is what the sea throws back.
+  vec3 round_ = mix(skylight() * 0.16 + sunlight() * sun.y * 0.035, mix(over, skylight(), 0.5), smoothstep(-0.7, 0.8, n.y));
+  // Less sky reaches the waist, the corners and the underside of things.
+  float deckward = made != 3.0 && abs(aboard.z) < 3.3 && aboard.y > 0.8 && aboard.y < 4.0 ? 0.55 + 0.25 * shadow : 1.0;
+  vec3 all = base * (sunlight() * lit + round_ * deckward);
   if (made == 3.0) {
-    // Sunlight shows through a sail from behind.
-    lit = max(lit, 0.42 * max(0.0, dot(-n, sun)));
+    // Sunlight shows through a sail from behind, browner than it went in.
+    float behind = max(0.0, dot(-n, sun)) * lightAt(at - n * 0.25, 0.0012);
+    all += base * base * sunlight() * behind * 0.5;
   }
-  vec3 sky = skylight();
-  vec3 round = mix(vec3(0.07, 0.085, 0.085) + sky * 0.25, sky * 1.15 + 0.04, 0.5 + 0.5 * n.y) * (made == 3.0 ? 1.15 : 1.0);
-  // Less sky reaches the waist between the raised ends.
-  float sunk = made != 3.0 && abs(aboard.z) < 3.3 && aboard.y > 0.8 && aboard.y < 3.4 ? 0.72 : 1.0;
-  vec3 all = base * (sunlight() * lit * 0.85 + round * sunk);
-  float wet = smoothstep(1.3, 0.2, at.y) * step(made, 1.5);
-  all = mix(all, all * 0.55 + skyAt(reflect(look, n)) * 0.07, wet);
+  vec3 bounce = reflect(look, n);
+  float glass = 0.04 + 0.96 * pow(1.0 - max(0.0, dot(n, -look)), 5.0);
+  all += skyAt(bounce, 8.0) * glass * (shine + 0.18 * wet) * deckward;
+  all += sunlight() * shadow * wet * pow(max(0.0, dot(n, normalize(sun - look))), 60.0) * 0.5;
   colour = shown(hazed(all, at, 46000.0));
 }`;
 /** Only the depth matters. */

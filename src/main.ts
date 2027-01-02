@@ -85,7 +85,7 @@ let nextSeed = freshSeed();
 const kept = (asked ? undefined : saves.loadAtlas()) ?? EMPTY;
 
 /** Where somebody stands to look at the ship, until they choose for themselves: behind her, to one side. */
-const ASTERN: Eye = { facing: 0, down: 5, away: 54 };
+const ASTERN: Eye = { facing: 0, down: -4, away: 44 };
 const page = {
   /** Looking from the ship and not at the chart. */
   aboard: !asked && saves.aboard(),
@@ -268,7 +268,7 @@ const watching = (): Eye => {
   const land = lookout.seen;
   if (land && land !== 'waiting' && Number.isFinite(land.nearest.miles))
     return { ...ASTERN, facing: land.nearest.bearing };
-  const low = known(voyage).wind.kind === 'storm' ? { down: -1, away: 48 } : {};
+  const low = known(voyage).wind.kind === 'storm' ? { away: 40 } : {};
   return { ...ASTERN, ...low, facing: turn(voyage.course + 38) };
 };
 const eyeNow = (): Eye => page.eyeing ?? page.eye ?? watching();

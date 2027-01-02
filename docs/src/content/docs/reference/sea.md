@@ -18,10 +18,13 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 | Colour of the land | NASA's satellite picture of today, one colour every 5 km |
 | Where there are woods, grass or bare ground | Worked out from that colour |
 | Sand, grass, stones and cliffs close to | Photographs of real ground |
+| Grain of the wood and weave of the sails | Photographs of wood and sacking |
 | Height, length and direction of the waves, and how much of the sea is white | The day's recorded wind, by [the formulas below](#the-sea) |
 | Set of the sails, flag | The day's recorded wind |
 | How she rolls, pitches and leans | The size and shape of her hull, by [the sums below](#how-she-floats) |
-| How much cloud there is, and rain | The day's recorded weather |
+| The sky | Photographs of five real skies, chosen by the day's recorded cloud and storms |
+| Light and reflections | The same photographs |
+| Rain | The day's recorded weather |
 | Sails set, patches, new planks on the hull, casks and people on deck | The state of the ship |
 
 ## What is made up
@@ -33,9 +36,9 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 - **Height.** Land is 1.4 times as high as it should be, with gullies added between the measurements.
 - **Each tree.** Woods stand where the satellite sees woods today, which is not always where they stood in the 1490s. Palms grow within
   30 degrees of the equator, firs beyond 45 degrees, and other trees between.
-- **Light.** The sun moves slowly between morning and evening and never sets. A day in the game lasts three seconds, and a real
-  sunrise every three seconds could not be watched. It does not show the time, the season or how far north you are.
-- **The shapes of clouds, and ripples.**
+- **Light.** The sun stands where it stood in the photograph, and never sets. A day in the game lasts three seconds, and a real sunrise
+  every three seconds could not be watched. It does not show the time, the season or how far north you are.
+- **Which clouds.** They are real clouds, but photographed over land in our own time.
 - **Swell.** Every sea has 0.9 m of swell from the north-west. When the log speaks of a long swell, it is 2.4 m high and comes from the
   bad weather. Nobody recorded these heights for the game.
 - **Shelter.** An anchorage gets half the wind and half the swell.
@@ -59,6 +62,9 @@ The wind is measured in metres a second, 10 m above the water. *u* is the wind a
 - So 5 metres a second raises waves of about 0.6 m, 10 raises 2.5 m, and 16 raises about 6 m.
 - Each sea is ten waves that share out its energy as Pierson and Moskowitz found, and two of swell. Each moves at the speed its length gives it in
   deep water.
+
+Ripples too small to have a shape are drawn into two squares that repeat, and grow rougher with the wind. What the water mirrors, and how the sun
+glitters on it, is averaged over the slopes too small to see, as in Bruneton, Neyret and Holzschuch (2010), *Real-time Realistic Ocean Lighting using Seamless Transitions from Geometry to BRDF*.
 
 ## How she floats
 
@@ -95,5 +101,7 @@ from that, as they could from the saved game.
 - `src/view/waves.ts` adds twelve waves together, and `src/view/float.ts` moves the ship on the same waves that are drawn.
 - `src/view/boat.ts` builds the ship from the sizes in `src/view/builds.ts`, and builds her again when the sails, the wind, the crew,
   the cargo or the damage change.
+- `src/view/chop.ts` makes the ripples and the lace of the foam. `src/view/skies.ts` lists the skies, and `node tools/fetch-skies.ts` makes their files
+  again from about 320 MB of originals.
 - Slow machines get less detail, as with the Earth at the end. People who ask their computer for less movement get a still picture.
 - `node tools/fetch-relief.ts` makes the land files again. It downloads about 1 GB.
