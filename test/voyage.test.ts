@@ -63,7 +63,7 @@ describe('the map', () => {
       true,
     ]);
     expect([isNew([28, -80]), isNew([28, -17]), isNew([37, -25])]).toEqual([true, false, false]);
-    expect([isHome([37, -7]), isHome([28, -17])]).toEqual([true, false]);
+    expect([isHome([37, -7], 'palos'), isHome([28, -17], 'palos')]).toEqual([true, false]);
   });
   it('has no land in the middle of the ocean', () => {
     // Bermuda lies just west of this, and Sable Island just north.

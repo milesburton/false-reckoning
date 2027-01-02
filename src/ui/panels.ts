@@ -1,6 +1,7 @@
 import { GOOD_IDS, GOODS } from '../content/goods.ts';
 import { SKILLS, TEMPERS, WANTS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
+import { PORT_IDS, PORTS, type PortId, portOf } from '../content/ports.ts';
 import { SHIPS } from '../content/ships.ts';
 import { SHORES, type ShoreId } from '../content/shores.ts';
 import type { Remark } from '../sim/account.ts';
@@ -107,9 +108,10 @@ export const companyText = ({ company, clear }: Pick<Known, 'company' | 'clear'>
 export const placeText = (view: Known): string => {
   if (view.ashore && view.ashore !== 'new') return PLACES[view.ashore].name;
   const { at } = view.reckoning;
+  const { lastCall, beyond } = PORTS[portOf(view)];
   const east = view.doubt.east * 2;
-  const miles = round(milesBetween(PLACES.gomera.at, at), 10);
-  const side = at[1] < PLACES.gomera.at[1] ? 'from the Canaries' : 'from La Gomera';
+  const miles = round(milesBetween(PLACES[lastCall].at, at), 10);
+  const side = `from ${at[1] < PLACES[lastCall].at[1] ? beyond : (PLACES[lastCall].name.split(',')[0] as string)}`;
   return `About ${Math.round(at[0])}° north, ${miles} miles ${side}${east > 25 ? `, give or take ${round(east, 10)} miles east or west` : ''}`;
 };
 
@@ -362,7 +364,13 @@ export interface Clock {
 }
 export const bar = (view: Known, name: string, { speed, running, asking }: Clock): string => {
   const controls = asking
-    ? `<span>Leave this voyage?</span>${button('Start again', { ask: 'confirm-new' })}${view.charts.voyages > 0 ? button('Start again without charts', { ask: 'forget' }) : ''}${button('Keep sailing', { ask: 'cancel-new' })}`
+    ? `<span>Leave this voyage?</span>${button('Start again', { ask: 'confirm-new' })}${PORT_IDS.filter(
+        (id) => id !== portOf(view),
+      )
+        .map((id) => button(`Start from ${PLACES[id].name}`, { ask: 'sail-from', port: id }))
+        .join(
+          '',
+        )}${view.charts.voyages > 0 ? button('Start again without charts', { ask: 'forget' }) : ''}${button('Keep sailing', { ask: 'cancel-new' })}`
     : `${view.ended || ((view.card || view.ashore) && !view.auto) ? '' : running ? button('Pause', { ask: 'pause' }) : button('Sail on', { ask: 'go' }, { className: 'main' })}${[1, 3, 10].map((to) => button(`×${to}`, { ask: 'speed', to }, { pressed: to === speed })).join('')}${button('Automatic', { type: 'setAuto', on: !view.auto }, { pressed: view.auto })}${button('New voyage', { ask: 'new' })}`;
   return `<h1>${escaped(name)}</h1><p><b>${dateText(view)}</b> · day ${view.day} · <span>${escaped(placeText(view))}</span></p><div class="row">${controls}</div>`;
 };
@@ -397,13 +405,22 @@ export const resultText = (news: string): string =>
 /** The notice that the licence of the weather records asks for. */
 export const WEATHER_CREDIT = `<p><small>Weather: ERA5. Contains modified Copernicus Climate Change Service information 2027. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains. <a href="docs/reference/credits/">All credits</a>.</small></p>`;
 
-export const welcome = (charts: Charts, fetching = false): string => `<h2>It is the 1490s</h2>
+/** Where to set out from. */
+const ports = (chosen: PortId): string =>
+  `<h3>Set out from</h3><p class="row">${PORT_IDS.map((id) => button(PORTS[id].from, { ask: 'port', port: id }, { pressed: id === chosen })).join('')}</p><p><small>${PORTS[chosen].about}.</small></p>`;
+
+export const welcome = (
+  charts: Charts,
+  fetching = false,
+  port: PortId = 'palos',
+): string => `<h2>It is the 1490s</h2>
   <p>Some say there is land across the western ocean. Find it, then get home to tell of it.</p>
   <ul><li>The chart shows where you <b>think</b> you are. The blue smudge is how wrong that may be.</li>
   <li>The stars tell you how far north you are. Nothing tells you how far west.</li>
   <li>The wind that takes you out may not bring you back.</li>
   <li>Bring your chart home and the next captain has it, mistakes and all. If you are lost, so is the chart.</li>
   <li>Distance frightens your crew. Each day you choose what to tell them: a small lie calms them, and a big one gets noticed.</li></ul>
+  ${ports(port)}
   ${pastText(charts)}
   <p class="row">${button('I will be captain', { ask: 'captain' }, { className: 'main', disabled: fetching })}${button('Watch an automatic captain', { ask: 'watch' }, { disabled: fetching })}</p>${fetching ? '<p role="status">Fetching the weather…</p>' : ''}${WEATHER_CREDIT}`;
 

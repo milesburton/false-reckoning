@@ -51,7 +51,8 @@ description: What the 3D sea shows, where it comes from, and what is made up.
   had waves under 1 m, and the sea looked flat.
 - **Icebergs on the way home.** Strays have drifted to about 31° north, but very rarely. In the game most ships coming home
   at 31 to 54° north meet one, in any month.
-- **Each iceberg, whale, ship and bird.** Chance decides, by place and season. They change nothing in the voyage.
+- **Each iceberg, whale, ship and bird.** Chance decides, by place and season. Ice can [strike the ship](../bristol/#what-is-different) north of 42 degrees. The rest
+  change nothing in the voyage.
 - **What the crew are doing.** They steer, keep watch, haul on ropes, walk about and scrub the deck, whatever the panel says of them.
 - **Gusts, banks of fog and passing showers** within a day.
 - **Shelter.** An anchorage gets half the wind and half the swell.

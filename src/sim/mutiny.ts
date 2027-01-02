@@ -1,3 +1,4 @@
+import { portOf } from '../content/ports.ts';
 import { withLog } from './log.ts';
 import { ringleader, shareAgainst, stir } from './mood.ts';
 import type { Unrest, Voyage } from './types.ts';
@@ -46,10 +47,8 @@ export const brew = (morning: Voyage): Voyage => {
 };
 
 /** A crew that has forced the ship to turn will not steer west again. */
-export const willNotSteer = (
-  { homebound, found }: Pick<Voyage, 'homebound' | 'found'>,
-  course: number,
-): boolean => homebound && !found && course > 200 && course < 290;
+export const willNotSteer = (voyage: Pick<Voyage, 'homebound' | 'found' | 'port'>, course: number): boolean =>
+  voyage.homebound && !voyage.found && course > 200 && course < (portOf(voyage) === 'palos' ? 290 : 335);
 
 export const turnedBack = (voyage: Voyage): Voyage => ({
   ...stir(voyage, 4, -25),

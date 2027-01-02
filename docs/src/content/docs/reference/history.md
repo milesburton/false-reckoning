@@ -48,13 +48,15 @@ in Seville.
 | Too rough to measure | 3 February 1493: "the rolling caused by the waves prevented it" | The journal |
 | An empty village | Again and again in 1492, everyone had fled | The journal |
 | Trading on the beach | Beads, small bells and red caps, for parrots, cotton and darts | The journal |
-| Something to show the Queen | Columbus and Pinzón both seized people | The journal |
+| Something to show at court | Columbus and Pinzón both seized people | The journal |
 | A sailor in the surf | 1524, the Carolinas: strangers warmed him by a fire, while his friends feared for his life | Verrazzano |
 | A new coast, at night | 25 December 1492: a boy at the tiller, everyone asleep, and the ship lost on a sandbank. A Taíno king "sent all his people with large canoes to unload the ship" | The journal |
 | Nobody expects to live | 14 February 1493: in a storm they drew lots with chickpeas for who would go on a pilgrimage | The journal |
 | If she goes down | The same storm: he wrote his account on parchment and threw it overboard in a barrel. In the game it may be found | The journal |
 | Too light to stand up | The same storm: stores eaten and no ballast, so empty casks were filled with sea water | The journal |
 | A cold welcome | 19 February 1493: half the crew arrested at prayer on a Portuguese island | The journal |
+
+The northern voyage has [three cards more](../bristol/).
 
 What each choice costs is invented. [The people aboard](../people/#the-cards) lists the cards from the way out.
 

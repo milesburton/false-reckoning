@@ -49,7 +49,7 @@ The atlas is saved in your browser, apart from the voyage. **New voyage**, then 
 
 ## What differs between voyages
 
-- **The season.** You may leave on any day from March to October. The winds follow the calendar.
+- **The season.** You may leave on any day from March to October, or from Bristol from April to July. The winds follow the calendar.
 - **The ship.** One of four, each giving something up. The figures are invented.
 
 | Ship | Hold | Speed in a good wind | Closest to the wind | Wear | Purse |

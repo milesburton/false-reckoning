@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { seedFor } from '../tools/seeds.ts';
 
 const HOME = seedFor('home');
+const NORTHERN = seedFor('home', 'bristol');
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const day = (page: Page) => page.evaluate(() => Number(document.body.dataset.day));
@@ -249,4 +250,19 @@ test('she is shown for a landfall, and not again once somebody goes back to the 
   await expect(page.locator('body')).not.toHaveClass(/aboard/);
   await page.waitForTimeout(3000);
   await expect(page.locator('body')).not.toHaveClass(/aboard/);
+});
+
+test('a voyage from Bristol, chosen on the first page', async ({ page }) => {
+  const errors = await open(page, `/?seed=${NORTHERN}&pace=40`);
+  await expect(page.locator('#bar')).toContainText('Palos');
+  await press(page, 'Bristol, in England');
+  await expect(page.locator('#bar')).toContainText('Bristol');
+  await expect(page.locator('#card')).toContainText('fog, gales, ice');
+  await press(page, 'Watch an automatic captain');
+  await page.waitForSelector('body[data-ended="home"]', { timeout: 120_000 });
+  await expect(page.locator('#panel')).toContainText('Your chart is kept');
+  await press(page, 'New voyage');
+  await press(page, 'Start from Palos');
+  await expect(page.locator('#log')).toContainText(/Palos|Canar/);
+  expect(errors).toEqual([]);
 });

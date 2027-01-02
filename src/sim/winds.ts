@@ -109,5 +109,6 @@ export const currentAt = ([lat, lon]: Place): readonly [number, number] => {
   const trades = smoothstep(9, 14, lat) * (1 - smoothstep(25, 30, lat)) * (1 - smoothstep(-24, -18, lon));
   const stream = smoothstep(31, 36, lat) * (1 - smoothstep(43, 47, lat)) * (1 - smoothstep(-50, -35, lon));
   const african = smoothstep(20, 24, lat) * (1 - smoothstep(38, 42, lat)) * smoothstep(-24, -16, lon);
-  return [stream * 4 - african * 6, stream * 16 - trades * 9];
+  const labrador = smoothstep(44, 48, lat) * (1 - smoothstep(-52, -45, lon)) * smoothstep(-62, -57, lon);
+  return [stream * 4 - african * 6 - labrador * 9, stream * 16 - trades * 9];
 };

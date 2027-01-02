@@ -1,5 +1,6 @@
 import rings from '../content/land.json' with { type: 'json' };
 import type { Place } from '../content/places.ts';
+import { PORTS, type PortId } from '../content/ports.ts';
 import { along, angleBetween, courseTo, milesBetween, shift } from './sphere.ts';
 
 /** Land outlines: longitude and latitude in hundredths of a degree, one after the other. */
@@ -122,5 +123,8 @@ export const landNear = ([lat, lon]: Place, squares = 4): readonly Place[] => {
 
 /** West of this is unknown to anybody in Europe in the game. */
 export const isNew = ([lat, lon]: Place): boolean => lon < -34 || (lat > 59 && lon < -25);
-/** The coast of Spain and Portugal, where a returning ship is home. */
-export const isHome = ([lat, lon]: Place): boolean => lat > 35.9 && lat < 44.5 && lon > -11 && lon < -5.5;
+/** Whether any land in sight is the coast she set out from. */
+export const isHome = ([lat, lon]: Place, port: PortId): boolean => {
+  const [south, north, west, east] = PORTS[port].coast;
+  return lat > south && lat < north && lon > west && lon < east;
+};

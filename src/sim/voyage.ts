@@ -1,15 +1,17 @@
 import { PLACES, type Place, TOWN_IDS } from '../content/places.ts';
+import { PORTS, type PortId, portOf } from '../content/ports.ts';
 import { SHIP_IDS, SHIPS } from '../content/ships.ts';
 import { type Charts, NO_CHARTS } from './atlas.ts';
 import { nextOrder } from './captain.ts';
 import { deal } from './cards.ts';
 import { attempt } from './commands.ts';
-import { type Conditions, hasSkill, liveADay, RATIONS } from './crew.ts';
+import { companyOf } from './company.ts';
+import { type Conditions, coldAt, hasSkill, liveADay, RATIONS } from './crew.ts';
 import { type Known, known } from './known.ts';
 import { isHome, isLand, isNew, landAround, landNear, onChart } from './land.ts';
 import { withLog } from './log.ts';
 import { feel, stir, TALES } from './mood.ts';
-import { milesSeen } from './murk.ts';
+import { isFog, milesSeen } from './murk.ts';
 import { brew } from './mutiny.ts';
 import { hash } from './random.ts';
 import { certain, clearNight, doubt, reckon, takeSight } from './reckoning.ts';
@@ -22,25 +24,30 @@ import type { Cause, Command, Sailor, Sight, Voyage } from './types.ts';
 import { weatherAt, yearFor } from './weather.ts';
 import { currentAt, monthOf, type Wind, windAt } from './winds.ts';
 
-/** She may leave at any time from March to October. */
-const [EARLIEST, LATEST] = [59, 303];
-
-export const createVoyage = (seed: number, auto = false, charts: Charts = NO_CHARTS): Voyage => {
+export const createVoyage = (
+  seed: number,
+  auto = false,
+  charts: Charts = NO_CHARTS,
+  port: PortId = 'palos',
+): Voyage => {
+  const { at, name } = PLACES[port];
+  const [earliest, latest] = PORTS[port].season;
   const ship = SHIP_IDS[Math.floor(hash(seed, SALT.ship) * SHIP_IDS.length)] ?? 'plain';
   return {
     seed,
+    ...(port === 'palos' ? {} : { port }),
     year: yearFor(seed),
     day: 0,
-    leaves: EARLIEST + Math.floor(hash(seed, SALT.season) * (LATEST - EARLIEST + 1)),
+    leaves: earliest + Math.floor(hash(seed, SALT.season) * (latest - earliest + 1)),
     ship,
     charts,
     auto,
-    truth: PLACES.palos.at,
-    trueTrack: [PLACES.palos.at],
-    reckoning: certain(PLACES.palos.at),
-    track: [PLACES.palos.at],
-    ashore: 'palos',
-    course: 225,
+    truth: at,
+    trueTrack: [at],
+    reckoning: certain(at),
+    track: [at],
+    ashore: port,
+    course: port === 'palos' ? 225 : 270,
     barred: false,
     coast: [],
     surveyed: [],
@@ -53,7 +60,7 @@ export const createVoyage = (seed: number, auto = false, charts: Charts = NO_CHA
     stores: [],
     crew: [],
     signed: [],
-    ties: oldTies(seed),
+    ties: oldTies(seed, port),
     logged: 0,
     told: 0,
     tale: 'true',
@@ -65,8 +72,8 @@ export const createVoyage = (seed: number, auto = false, charts: Charts = NO_CHA
     seen: [],
     canvas: 'plain',
     ration: 'full',
-    called: ['palos'],
-    log: [{ day: 0, text: 'Fitting out at Palos to look for land in the west' }],
+    called: [port],
+    log: [{ day: 0, text: `Fitting out at ${name} to look for land in the west` }],
     deaths: {},
   };
 };
@@ -89,11 +96,11 @@ const buried = (voyage: Voyage, { id, name }: Sailor, cause: Cause): Voyage => {
 };
 
 const HARBOUR = 28;
-const sightFrom = (at: Place, clear: number): Sight | undefined => {
+const sightFrom = (at: Place, clear: number, port: PortId): Sight | undefined => {
   const town = TOWN_IDS.find((id) => milesBetween(at, PLACES[id].at) < HARBOUR);
   const bearings = landAround(at, clear);
   if (!town && bearings.length === 0) return undefined;
-  const shore = isHome(at) ? 'home' : isNew(at) ? 'new' : 'old';
+  const shore = isHome(at, port) ? 'home' : isNew(at) ? 'new' : 'old';
   return { shore, bearings, ...(town ? { town } : {}) };
 };
 
@@ -116,7 +123,7 @@ const runOf = (voyage: Voyage, wind: Wind): Run => {
     if (run.state !== 'sailing') return run;
     const at = shift(run.at, up + setNorth / STEPS, across + setEast / STEPS);
     if (isLand(at) || !onChart(at)) return { ...run, state: 'barred' };
-    const sight = sightFrom(at, clear);
+    const sight = sightFrom(at, clear, portOf(voyage));
     const fresh = sight && (!run.sight || (sight.town && sight.town !== run.sight.town));
     return { at, sight, miles: run.miles + miles, state: fresh ? 'raised' : 'sailing' };
   }, start);
@@ -186,7 +193,21 @@ const sailOn = (voyage: Voyage): Voyage => {
   };
   const told = run.state === 'raised' && run.sight ? withLog(drawn, `Sighted ${nameOf(run.sight)}`) : drawn;
   const stopped = moved.barred && !voyage.barred ? withLog(told, 'Land bars this course') : told;
-  return wind.kind === 'storm' ? storm(stopped) : stopped;
+  const past = pastIce(stopped, run.at);
+  return wind.kind === 'storm' ? storm(past) : past;
+};
+
+/** Ice is a danger only in the north, where there is enough of it, and most of all at speed or in fog. */
+const ICY = 42;
+const pastIce = (voyage: Voyage, at: Place): Voyage => {
+  const { seed, day, leaves } = voyage;
+  if (at[0] < ICY || !companyOf(voyage).some((seen) => seen.kind === 'ice')) return voyage;
+  const date = leaves + day;
+  const blind = isFog(milesSeen(seed, date, at, windAt(voyage, date, at))) ? 2 : 1;
+  const risk = { easy: 0.03, plain: 0.12, press: 0.25 }[voyage.canvas] * blind;
+  if (hash(seed, day, SALT.ice) >= risk) return voyage;
+  const harm = 14 + 24 * hash(seed, day, SALT.ice, 1);
+  return withLog({ ...stir(voyage, -3, 10), hull: Math.max(0, voyage.hull - harm) }, 'Struck ice');
 };
 
 const storm = (voyage: Voyage): Voyage => {
@@ -253,6 +274,7 @@ const live = (voyage: Voyage): Voyage => {
     foulWater: water?.eaten.some((b) => day > goodUntil(b)) ?? false,
     ashore,
     surgeon: hasSkill(voyage, 'surgeon'),
+    cold: ashore ? 0 : coldAt(voyage.truth),
   };
   const fates = crew.map((s) => liveADay(s, now));
   const lived: Voyage = {

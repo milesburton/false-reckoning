@@ -1,10 +1,14 @@
 import { GOODS } from '../content/goods.ts';
+import { PLACES } from '../content/places.ts';
+import { portOf } from '../content/ports.ts';
 import { SHIPS } from '../content/ships.ts';
+import { companyOf } from './company.ts';
 import { hasSkill } from './crew.ts';
 import type { Known } from './known.ts';
 import { landAhead } from './land.ts';
 import { withLog } from './log.ts';
 import { averageTrust, followers, isAgainst, ringleader, stir, touch } from './mood.ts';
+import { isFog, milesSeen } from './murk.ts';
 import { turnedBack } from './mutiny.ts';
 import { clamp, hash, pick } from './random.ts';
 import { compareCounts, doubt, SIGHT, takeSight } from './reckoning.ts';
@@ -15,6 +19,7 @@ import { pointOf } from './sphere.ts';
 import { addStores, amountOf, removeStores } from './stores.ts';
 import { feuds, friendsOf, tied, untied } from './ties.ts';
 import type { Card, Pledge, Sailor, Voyage } from './types.ts';
+import { windAt } from './winds.ts';
 
 export type CardId =
   | 'weed'
@@ -55,6 +60,9 @@ export type CardId =
   | 'mermaids'
   | 'shark'
   | 'split'
+  | 'ice-island'
+  | 'fogbound'
+  | 'cod'
   | 'demand'
   | 'deadline'
   | 'attempt';
@@ -73,7 +81,10 @@ interface Answer {
 }
 interface Kind {
   readonly title: string;
-  readonly text: (people: People, view: Pick<Known, 'told' | 'logged' | 'crew' | 'ties' | 'card'>) => string;
+  readonly text: (
+    people: People,
+    view: Pick<Known, 'told' | 'logged' | 'crew' | 'ties' | 'card' | 'port'>,
+  ) => string;
   /** How likely it is today beside the others. Nothing means it is never drawn by chance. */
   readonly odds?: (v: Voyage) => number;
   /** Who it is about, when that is not anybody at all. */
@@ -82,6 +93,8 @@ interface Kind {
 }
 
 const outbound = (v: Voyage): boolean => !v.found && !v.homebound && v.called.length > 1;
+/** Waters warm enough for swimming, weed, steady winds and sharks. */
+const warm = (v: Voyage): boolean => v.truth[0] < 42;
 const daysOut = (v: Voyage): number => v.reckoning.east.days;
 const is = (id: number | undefined) => (s: Sailor) => s.id === id;
 const but = (id: number | undefined) => (s: Sailor) => s.id !== id;
@@ -116,6 +129,16 @@ const BRIBE = 5;
 const REWARD = 6;
 const bribe = (v: Pick<Voyage, 'crew'>): number => BRIBE * v.crew.length;
 
+/** What the sea is like where she really is. */
+const iceBy = (v: Voyage): boolean => v.truth[0] > 42 && companyOf(v).some((seen) => seen.kind === 'ice');
+const inFog = (v: Voyage): boolean => {
+  const date = v.leaves + v.day;
+  return v.truth[0] > 42 && isFog(milesSeen(v.seed, date, v.truth, windAt(v, date, v.truth)));
+};
+/** The shallow water off Newfoundland, by the sea bed of today. */
+const onTheBanks = ({ truth: [lat, lon] }: Voyage): boolean =>
+  lat > 43 && lat < 50.5 && lon > -56 && lon < -48.5;
+
 /** Somebody still loyal who is a friend of whoever is angriest. */
 const goBetween = (v: Voyage): readonly [number, number] | undefined => {
   const leader = ringleader(v);
@@ -141,7 +164,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     title: 'Weed on the water',
     text: () =>
       'Green weed lies on the sea as far as anyone can see. Some say it must have come from rocks near land.',
-    odds: (v) => (outbound(v) && daysOut(v) > 8 ? 2 : 0),
+    odds: (v) => (outbound(v) && daysOut(v) > 8 && warm(v) ? 2 : 0),
     answers: [
       {
         label: 'Tell them land is near',
@@ -385,7 +408,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
   swim: {
     title: 'A sea like a river',
     text: () => 'There is hardly a breath of wind and the water is as smooth as glass. They ask to swim.',
-    odds: (v) => (daysOut(v) > 3 ? 0.9 : 0),
+    odds: (v) => (daysOut(v) > 3 && warm(v) ? 0.9 : 0),
     answers: [
       {
         label: 'Let them swim',
@@ -484,7 +507,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     title: 'The wind never changes',
     text: ({ who }) =>
       `${who} says what others are thinking: this wind blows only west, so how will anyone ever sail home?`,
-    odds: (v) => (outbound(v) && daysOut(v) > 7 ? 2 : 0),
+    odds: (v) => (outbound(v) && daysOut(v) > 7 && warm(v) ? 2 : 0),
     answers: [
       {
         label: 'Say the wind is different further north',
@@ -734,7 +757,7 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     ],
   },
   captives: {
-    title: 'Something to show the Queen',
+    title: 'Something to show at court',
     text: ({ who }) =>
       `${who} says nobody at home will believe you, and that you should take some of the people here back with you, willing or not.`,
     answers: [
@@ -937,8 +960,8 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
   },
   rudder: {
     title: 'The rudder is off',
-    text: ({ who }) =>
-      `The rudder has come off its hinges, and it looks as if somebody helped it. ${who} has been saying since Palos that this voyage is madness.`,
+    text: ({ who }, view) =>
+      `The rudder has come off its hinges, and it looks as if somebody helped it. ${who} has been saying since ${PLACES[portOf(view)].name} that this voyage is madness.`,
     odds: (v) =>
       !v.found && v.called.length === 1 && daysOut(v) > 1 && !v.seen.includes('rudder') ? 1.5 : 0,
     answers: [
@@ -1166,7 +1189,11 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
     text: () =>
       'A shark longer than the boat has been following the ship since dawn. They are tired of old biscuit, and looking at it as hard as it looks at them.',
     odds: (v) =>
-      v.found && !v.ashore && !v.sight && !v.seen.includes('shark') ? (v.ration === 'full' ? 1.2 : 2.4) : 0,
+      v.found && !v.ashore && !v.sight && warm(v) && !v.seen.includes('shark')
+        ? v.ration === 'full'
+          ? 1.2
+          : 2.4
+        : 0,
     answers: [
       {
         label: 'Hook it',
@@ -1214,6 +1241,95 @@ export const CARDS: Readonly<Record<CardId, Kind>> = {
           withLog(
             { ...stir(v, 0, 4), sails: clamp(v.sails - 16, 5, 100), hull: clamp(v.hull - 3, 5, 100) },
             'Ran all night with no sail set',
+          ),
+      },
+    ],
+  },
+  'ice-island': {
+    title: 'An island of ice',
+    text: ({ who }) =>
+      `A white hill stands out of the sea ahead, and the air coming off it is as cold as winter. ${who} has never seen so much ice, and asks how much more of it there is in the dark.`,
+    odds: (v) => (!v.ashore && !v.seen.includes('ice-island') && iceBy(v) ? 6 : 0),
+    answers: [
+      {
+        label: 'Double the watch and keep well off',
+        gist: 'Safe. Nobody gets much sleep',
+        does: (v) =>
+          withLog(
+            {
+              ...stir(v, 2, -5),
+              crew: stir(v, 2, -5).crew.map((s) => ({ ...s, health: clamp(s.health - 3, 5, 100) })),
+            },
+            'Doubled the watch, and kept well away from the ice',
+          ),
+      },
+      {
+        label: 'Go close, and let them look',
+        gist: 'A wonder to tell of at home. Ice breaks without warning',
+        does: (v, roll) =>
+          roll < 0.7
+            ? withLog(
+                stir(v, 6, -9),
+                'Sailed close by the ice. It was blue underneath, and everybody fell silent',
+              )
+            : withLog(
+                { ...stir(v, -5, 9), hull: clamp(v.hull - 14, 5, 100) },
+                'A piece of the ice broke away beside us, and struck the ship',
+              ),
+      },
+      {
+        label: 'Hold this course',
+        gist: 'Loses nothing, and frightens them',
+        does: (v) => withLog(stir(v, -3, 8), 'Held the course, with ice on both sides'),
+      },
+    ],
+  },
+  fogbound: {
+    title: 'Fog',
+    text: ({ who }) =>
+      `You cannot see the bow from the stern. Everything drips. ${who} thinks there are waves breaking, and nobody else can hear them.`,
+    odds: (v) => (!v.ashore && daysOut(v) > 2 && !v.seen.includes('fogbound') && inFog(v) ? 6 : 0),
+    answers: [
+      {
+        label: 'Stop her, and listen',
+        gist: 'Calms everyone. It is a day of food and water for nothing',
+        does: (v) =>
+          withLog(
+            use(use(stir(v, 4, -7), 'water', 1), 'biscuit', 1),
+            'Lay still in the fog and listened. There was nothing there',
+          ),
+      },
+      {
+        label: 'Creep on, with somebody in the bow',
+        gist: 'Good for the one you choose, if they trust you',
+        does: (v, roll, card) =>
+          heard(v, roll, 0.15)
+            ? withLog(
+                touch(stir(v, 2, -2), card.who, 8, -4),
+                `${nameOf(v, card.who)} stood in the bow and called out all day`,
+              )
+            : withLog(stir(v, -2, 7), 'Crept on through the fog. Everybody heard something different'),
+      },
+    ],
+  },
+  cod: {
+    title: 'A sea full of fish',
+    text: ({ who }) =>
+      `${who} let down a basket with a stone in it, for a wager, and has pulled it up full of cod. There seems to be no end to them.`,
+    odds: (v) => (!v.ashore && !v.seen.includes('cod') && onTheBanks(v) ? 7 : 0),
+    answers: [
+      {
+        label: 'Let everyone fish',
+        gist: 'Fresh food for days, and high spirits',
+        does: (v) => withLog(fresh(stir(v, 7, -9), 5), 'Fished all day, and ate until nobody could move'),
+      },
+      {
+        label: 'Ask how deep the stone went',
+        gist: 'Shallow water may mean land. They will expect it within five days',
+        does: (v) =>
+          withLog(
+            promise(fresh(stir(v, 5, -14), 2), 'land', 5),
+            'Found the bottom with a line, and told them land cannot be far',
           ),
       },
     ],
@@ -1332,7 +1448,7 @@ const special = (v: Voyage): CardId | undefined => {
   if (v.ashore === 'new') {
     const since = v.day - (v.found?.day ?? v.day);
     if (since < 4 && !v.seen.includes('reward') && roll(SALT.reward) < 0.5) return 'reward';
-    if (since > 4 && !v.seen.includes('worms') && roll(SALT.reward) < 0.2) return 'worms';
+    if (since > 4 && v.truth[0] < 36 && !v.seen.includes('worms') && roll(SALT.reward) < 0.2) return 'worms';
     if (roll(SALT.card) < 0.07 && v.crew.length > 7 && !v.seen.includes('stay')) return 'stay';
     if (roll(SALT.shore) > 0.4 || seenAshore(v).quiet) return undefined;
     const meetings = unseen(v.wronged ? ['captives'] : ['village', 'trade', 'captives', 'surf', 'bargain']);
@@ -1340,7 +1456,13 @@ const special = (v: Voyage): CardId | undefined => {
   }
   if (!v.found && v.sight?.shore === 'new' && !v.seen.includes('aground') && roll(SALT.dark) < 0.4)
     return 'aground';
-  if (v.found && v.sight?.shore === 'new' && !v.seen.includes('mermaids') && roll(SALT.dark) < 0.5)
+  if (
+    v.found &&
+    v.truth[0] < 32 &&
+    v.sight?.shore === 'new' &&
+    !v.seen.includes('mermaids') &&
+    roll(SALT.dark) < 0.5
+  )
     return 'mermaids';
   if (v.found && v.log.some((e) => e.day === v.day - 1 && e.text === 'A storm')) {
     const light = roomLeft(v) > SHIPS[v.ship].hold * 0.28;
@@ -1366,6 +1488,7 @@ const special = (v: Voyage): CardId | undefined => {
 /** Portuguese islands do not always welcome a Spanish ship back from the west. */
 export const greet = (v: Voyage): Voyage =>
   v.found &&
+  portOf(v) === 'palos' &&
   (v.ashore === 'azores' || v.ashore === 'madeira') &&
   !v.seen.includes('arrest') &&
   v.crew.length > 3 &&

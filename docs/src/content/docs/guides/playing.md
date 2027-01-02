@@ -3,11 +3,13 @@ title: Playing
 description: How to sail, and what to watch.
 ---
 
+Choose a port first. From Palos the way is long and warm, and from [Bristol](../../reference/bristol/) it is shorter, with fog, gales and ice.
+
 1. **Hire people.** Each has a trade, a temper and something they want. Fearful people cost no less. Some are already friends or enemies,
    and [it matters](../../reference/people/#friends-and-grudges).
 2. **Buy stores.** The pilot's advice is a fair start. Water is the heaviest thing aboard, and turns foul after ten weeks.
 3. **Set a course.** Click the globe, use the arrow keys, or press the buttons beside the compass. The red part of the
-   compass is too close to the wind to sail.
+   compass is too close to the wind to sail. In the north, shorten sail when there is ice about.
 4. **Watch the smudge.** Wherever the globe shows the ship, she is really somewhere in the blue smudge, about nine times in
    ten. It shrinks north to south on a clear night, and vanishes when you sight a coast you know.
 5. **Go ashore.** Days on a new coast fill the water casks and cure the sick. People already live there: treat them well.

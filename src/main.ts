@@ -5,6 +5,7 @@ import sharpPicture from './assets/earth-sharp.webp';
 import heights from './assets/heights.bin?url';
 import { APP_NAME } from './config.ts';
 import type { Place } from './content/places.ts';
+import { PORTS, type PortId, portOf } from './content/ports.ts';
 import { SHIPS } from './content/ships.ts';
 import { createRelief } from './relief.ts';
 import { accountOf, type Countries, cameAshoreIn, worstError } from './sim/account.ts';
@@ -83,6 +84,8 @@ const unrecorded = ({ year: _, ...voyage }: Voyage): Voyage => voyage;
 /** Chosen early, so that the weather is usually here before it is wanted. */
 let nextSeed = freshSeed();
 
+/** For links and pictures: the port to begin with. */
+const FIRST: PortId = query.get('port') === 'bristol' ? 'bristol' : 'palos';
 const kept = (asked ? undefined : saves.loadAtlas()) ?? EMPTY;
 
 /** Where somebody stands to look at the ship, until they choose for themselves: behind her, to one side. */
@@ -103,7 +106,7 @@ const page = {
   seaRoom: { left: 0, top: 0, width: 0, height: 0 },
   atlas: kept as Atlas,
   visit: AT_HOME,
-  voyage: saved ?? unrecorded(createVoyage(nextSeed, false, chartsFrom(kept))),
+  voyage: saved ?? unrecorded(createVoyage(nextSeed, false, chartsFrom(kept), FIRST)),
   started: saved !== undefined,
   running: false,
   asking: false,
@@ -184,11 +187,11 @@ const order = (command: Command): void => {
   if (command.type === 'choose' && !outcome.voyage.ended) page.news = outcome.voyage.log.at(-1)?.text ?? '';
   change(outcome.voyage);
 };
-const begin = async (auto: boolean): Promise<void> => {
+const begin = async (auto: boolean, port = portOf(page.voyage)): Promise<void> => {
   if (page.fetching) return;
   page.fetching = true;
   page.dirty = true;
-  const voyage = createVoyage(nextSeed, auto, chartsFrom(page.atlas));
+  const voyage = createVoyage(nextSeed, auto, chartsFrom(page.atlas), port);
   const ready = await fetchWeather(voyage.year).then(
     () => voyage,
     () => unrecorded(voyage),
@@ -336,8 +339,7 @@ const following = (): Camera => {
   const { voyage } = page;
   const { doubt, reckoning } = known(voyage);
   return cameraFor([
-    [44, -4],
-    [13, -50],
+    ...PORTS[portOf(voyage)].room,
     ...voyage.track,
     ...voyage.coast,
     ...voyage.charts.land,
@@ -355,6 +357,14 @@ const look = (camera: Camera): void => {
 const ask = (request: Ask): void => {
   page.dirty = true;
   switch (request.ask) {
+    case 'port':
+      if (!page.started && !page.fetching)
+        page.voyage = unrecorded(createVoyage(nextSeed, false, chartsFrom(page.atlas), request.port));
+      page.moved = true;
+      return;
+    case 'sail-from':
+      begin(page.voyage.auto, request.port);
+      return;
     case 'speed':
       page.speed = request.to;
       return;
@@ -618,7 +628,7 @@ const draw = (): void => {
     ),
   );
   const says = !started
-    ? welcome(voyage.charts, page.fetching)
+    ? welcome(voyage.charts, page.fetching, portOf(voyage))
     : voyage.ended
       ? ''
       : page.news && !voyage.auto

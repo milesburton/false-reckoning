@@ -1,6 +1,7 @@
-/** Sails many voyages with each kind of captain and reports how they went. Usage: node tools/voyages.ts [n] */
+/** Sails many voyages with each kind of captain and reports how they went. Usage: node tools/voyages.ts [n] [port] */
 
-import { chartsFrom, EMPTY, remember } from '../src/sim/atlas.ts';
+import { isPort } from '../src/content/ports.ts';
+import { chartsFrom, EMPTY, NO_CHARTS, remember } from '../src/sim/atlas.ts';
 import { CAREFUL, CARELESS, captainWith, type Habits } from '../src/sim/captain.ts';
 import { doubt } from '../src/sim/reckoning.ts';
 import { milesBetween, offset } from '../src/sim/sphere.ts';
@@ -11,6 +12,7 @@ import { monthOf } from '../src/sim/winds.ts';
 import './weather.ts';
 
 const n = Number(process.argv[2] ?? 200);
+const port = isPort(process.argv[3]) ? process.argv[3] : 'palos';
 const KINDS: Readonly<Record<string, Habits>> = {
   careful: CAREFUL,
   careless: CARELESS,
@@ -26,7 +28,7 @@ for (const [name, habits] of Object.entries(KINDS)) {
   let [inside, asked] = [0, 0];
   const ends: Voyage[] = [];
   for (let seed = 1; seed <= n; seed++) {
-    let v = createVoyage(seed, true);
+    let v = createVoyage(seed, true, NO_CHARTS, port);
     while (!v.ended && v.day < 600) {
       v = advanceDay(commandShip(v, captainWith(habits)));
       if (!v.ashore) {
@@ -90,7 +92,7 @@ const RUN = 6;
 const runs = Array.from({ length: Math.ceil(n / 4) }, (_, run) => {
   let atlas = EMPTY;
   return Array.from({ length: RUN }, (_, i) => {
-    let v = createVoyage(100_000 + run * RUN + i, true, chartsFrom(atlas));
+    let v = createVoyage(100_000 + run * RUN + i, true, chartsFrom(atlas), port);
     while (!v.ended && v.day < 600) v = advanceDay(commandShip(v));
     atlas = remember(atlas, v);
     const off = atlas.coast.map((c) => milesBetween(c.square, c.at));

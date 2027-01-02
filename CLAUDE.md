@@ -1,6 +1,6 @@
 # False Reckoning
 
-A short-run sailing game: find America from Spain in the 1490s and get home. Vite and TypeScript, no server. The globe is
+A short-run sailing game: find America from Spain or England in the 1490s and get home. Vite and TypeScript, no server. The globe is
 drawn on a 2D canvas (`src/view/globe.ts`); the view from the ship and the Earth at the end are raw WebGL2. Docs (Starlight) in `docs/`. The name is a working title, read from `src/config.ts`.
 
 - `npm run check` before every commit; conventional commits.

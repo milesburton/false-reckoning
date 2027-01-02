@@ -1,8 +1,11 @@
+import type { PortId } from '../content/ports.ts';
 import type { Command } from '../sim/types.ts';
 
 /** Things a button can ask for that are not orders to the ship. */
 export type Ask =
   | { readonly ask: 'speed'; readonly to: number }
+  /** Choose a port on the first page, or leave this voyage and begin one there. */
+  | { readonly ask: 'port' | 'sail-from'; readonly port: PortId }
   | {
       readonly ask:
         | 'go'

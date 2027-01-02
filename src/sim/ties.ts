@@ -1,3 +1,4 @@
+import type { PortId } from '../content/ports.ts';
 import { onTheQuay } from './crew.ts';
 import { withLog } from './log.ts';
 import { clamp, hash, pick } from './random.ts';
@@ -40,9 +41,9 @@ export const feuds = (v: Bound): readonly (readonly [number, number])[] =>
     .map((t) => t.between);
 
 const KNOWN_BEFORE = 0.35;
-/** Some of those on the quay at Palos already know each other, for better or worse. */
-export const oldTies = (seed: number): readonly Tie[] => {
-  const people = onTheQuay(seed, 'palos', []);
+/** Some of those on the quay at the start already know each other, for better or worse. */
+export const oldTies = (seed: number, port: PortId = 'palos'): readonly Tie[] => {
+  const people = onTheQuay(seed, port, []);
   return people.slice(1).flatMap((s, i): readonly Tie[] => {
     const roll = (n: number) => hash(seed, s.id, SALT.oldTie, n);
     return roll(0) < KNOWN_BEFORE

@@ -1,6 +1,7 @@
 import type { GoodId } from '../content/goods.ts';
 import type { Skill, Temper, Want } from '../content/people.ts';
 import type { Place, TownId } from '../content/places.ts';
+import type { PortId } from '../content/ports.ts';
 import type { ShipId } from '../content/ships.ts';
 import type { ShoreId } from '../content/shores.ts';
 import type { Charts, WindNote } from './atlas.ts';
@@ -79,6 +80,8 @@ export interface Voyage {
   readonly seed: number;
   /** The real year whose weather she meets. Older voyages have none, and sail by monthly averages. */
   readonly year?: number;
+  /** Where she set out from, if not from Palos: read it with `portOf`. */
+  readonly port?: PortId;
   readonly day: number;
   /** The date of day 0, in days from 1 January. */
   readonly leaves: number;

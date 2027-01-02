@@ -1,5 +1,5 @@
 import { TEMPERS } from '../content/people.ts';
-import { hasSkill, RATIONS } from './crew.ts';
+import { coldAt, hasSkill, RATIONS } from './crew.ts';
 import { clamp } from './random.ts';
 import { isFood, isWater, isWine, servings } from './stores.ts';
 import { foesOf, friendsOf } from './ties.ts';
@@ -61,6 +61,7 @@ export const worriesOf = (voyage: Aboard, sailor: Sailor): readonly Worry[] => {
   const dead = Object.values(voyage.deaths).reduce((sum, n) => sum + n, 0);
   const left = Math.min(daysOf(voyage, isFood), daysOf(voyage, isWater));
   const hungry = 1 - RATIONS[voyage.ration];
+  const cold = coldAt(voyage.reckoning.at);
   const long = sailor.want === 'home' ? 1.25 : 1;
   const all: readonly Worry[] = [
     { why: 'how far we have come', fear: (voyage.told / 21.5) * ease, trust: 0 },
@@ -73,6 +74,7 @@ export const worriesOf = (voyage: Aboard, sailor: Sailor): readonly Worry[] => {
     { why: 'short rations', fear: hungry * 20, trust: -hungry * (sailor.want === 'food' ? 70 : 40) },
     { why: 'the dead', fear: Math.min(24, dead * 5), trust: -Math.min(16, dead * 3) },
     { why: 'bad blood aboard', fear: 0, trust: foesOf(voyage, sailor.id).length > 0 ? -5 : 0 },
+    { why: 'the cold and the wet', fear: 24 * cold * ease, trust: -14 * cold },
     { why: 'being ill', fear: sailor.health < 50 || sailor.fever > 0 ? 12 : 0, trust: 0 },
   ];
   return all

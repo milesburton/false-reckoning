@@ -45,4 +45,5 @@ export const SALT = {
   murk: 43,
   light: 44,
   swell: 45,
+  ice: 46,
 } as const;

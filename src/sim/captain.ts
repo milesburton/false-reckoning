@@ -1,6 +1,7 @@
 import { GOOD_IDS, GOODS, type GoodId } from '../content/goods.ts';
 import { SKILLS } from '../content/people.ts';
 import { PLACES, type Place } from '../content/places.ts';
+import { PORTS, type PortId, portOf } from '../content/ports.ts';
 import { SHIPS } from '../content/ships.ts';
 import { CELL, windsNear } from './atlas.ts';
 import { CARDS, type CardId } from './cards.ts';
@@ -64,6 +65,32 @@ export const CARELESS: Habits = {
   listens: false,
 };
 
+/** What a good captain knows of the sea beyond each port. Habits hold the latitudes for Palos. */
+interface Route {
+  readonly west?: number;
+  readonly home?: number;
+  readonly turnBack?: number;
+  /** Where to look on the charts for land and for a wind to the west: south, north, and how far out. */
+  readonly look: readonly [number, number, number];
+  /** The furthest south worth trying for a better wind. */
+  readonly least: number;
+}
+const ROUTES: Readonly<Record<PortId, Route>> = {
+  palos: { look: [8, 32, -24], least: 14 },
+  bristol: { west: 51, home: 50, turnBack: 36, look: [44, 60, -14], least: 47 },
+};
+/** The same habits, put to use from whichever port she left. */
+const suited = (k: Known, habits: Habits): Habits => {
+  const { west = habits.west, home, turnBack = habits.turnBack } = ROUTES[portOf(k)];
+  return {
+    ...habits,
+    west,
+    home: habits.home === undefined ? undefined : (home ?? habits.home),
+    turnBack: Math.min(habits.turnBack, turnBack),
+  };
+};
+const lastCall = (k: Known) => PORTS[portOf(k)].lastCall;
+
 type Order = Command | undefined;
 const daysOf = (k: Known, wanted: (good: GoodId) => boolean): number =>
   servings(k.stores, wanted) / Math.max(1, k.crew.length);
@@ -97,6 +124,9 @@ const hiring = (k: Known, habits: Habits): Order => {
 const REPLIES: Readonly<Record<CardId, (k: Known) => number>> = {
   weed: () => 1,
   birds: () => 0,
+  'ice-island': () => 0,
+  fogbound: () => 0,
+  cod: () => 0,
   cloud: () => 1,
   theft: () => 1,
   quarrel: (k) => (averageTrust(k) > 60 ? 3 : 2),
@@ -211,20 +241,23 @@ export const bestCourse = (k: Known, wanted: number, closing = false): number =>
 };
 
 /** The nearest land on charts from earlier voyages, wrongly placed or not. */
-const promised = (k: Known): Place | undefined =>
-  k.charts.land
-    .filter(([lat]) => lat > 8 && lat < 32)
+const promised = (k: Known): Place | undefined => {
+  const [south, north] = ROUTES[portOf(k)].look;
+  const { at } = PLACES[lastCall(k)];
+  return k.charts.land
+    .filter(([lat]) => lat > south && lat < north)
     .reduce<Place | undefined>(
-      (best, place) =>
-        !best || milesBetween(PLACES.gomera.at, place) < milesBetween(PLACES.gomera.at, best) ? place : best,
+      (best, place) => (!best || milesBetween(at, place) < milesBetween(at, best) ? place : best),
       undefined,
     );
+};
 
-const SOUTHMOST = 14;
 /** The latitude where the charts show most wind to the west at this season, or a little beyond if it was the edge of what is known. */
 const trades = (k: Known): number | undefined => {
+  const { look, least } = ROUTES[portOf(k)];
+  const [south, north, out] = look;
   const met = windsNear(k.charts.winds, monthOf(k.leaves + k.day)).filter(
-    ({ at }) => at[0] > 8 && at[0] < 30 && at[1] < -24,
+    ({ at }) => at[0] > south && at[0] < north - 2 && at[1] < out,
   );
   const rows = Object.values(Object.groupBy(met, ({ at }) => String(at[0]))).flatMap((notes = []) => {
     const days = notes.reduce((sum, w) => sum + w.days, 0);
@@ -234,7 +267,7 @@ const trades = (k: Known): number | undefined => {
   const best = [...rows].sort((a, b) => b.west - a.west)[0];
   if (!best) return undefined;
   const edge = rows.every((row) => row.lat >= best.lat);
-  return Math.max(SOUTHMOST, edge ? best.lat - CELL : best.lat);
+  return Math.max(least, edge ? best.lat - CELL : best.lat);
 };
 
 const headFor = (
@@ -243,6 +276,13 @@ const headFor = (
   homeward: boolean,
 ): { readonly course: number; readonly why: string } => {
   const { at } = k.reckoning;
+  const northern = portOf(k) === 'bristol';
+  if (homeward && northern) {
+    const far = at[1] < -12 && habits.home !== undefined && Math.abs(at[0] - habits.home) > 1.5;
+    return far
+      ? { course: at[0] > (habits.home as number) ? 110 : 70, why: 'East, and down the latitude of home' }
+      : { course: courseTo(at, [50.1, -5.4]), why: 'For home' };
+  }
   if (homeward) {
     const far = at[1] < -16;
     // Close in, any part of the home coast will do, so do not fight the wind for a better one.
@@ -251,11 +291,19 @@ const headFor = (
       return { course: at[1] < -40 ? 20 : 35, why: 'North, to look for a wind that blows us home' };
     return { course: courseTo(at, landfall), why: 'For home' };
   }
-  if (!k.called.includes('gomera'))
-    return { course: courseTo(at, PLACES.gomera.at), why: 'To the Canaries for water and fresh food' };
+  if (!k.called.includes(lastCall(k)))
+    return {
+      course: courseTo(at, PLACES[lastCall(k)].at),
+      why: `To ${PORTS[portOf(k)].beyond} for water and fresh food`,
+    };
   // Go where the wind helps most, by the charts, and only guess without them.
   const learnt = trades(k);
   const west = learnt ?? habits.west;
+  if (northern)
+    return {
+      course: at[0] > west + 1 ? 255 : at[0] < west - 1 ? 285 : 270,
+      why: learnt ? 'West, where our charts show the best wind' : 'West, until there is land',
+    };
   return at[0] > west + 1
     ? { course: 225, why: 'South-west, to where the wind blows from behind' }
     : {
@@ -297,8 +345,9 @@ const mend = (k: Known): Order => {
 };
 
 export const captainWith =
-  (habits: Habits) =>
+  (usual: Habits) =>
   (k: Known): Order => {
+    const habits = suited(k, usual);
     if (k.ended) return undefined;
     if (k.card) return reply(k, habits);
     const fix = mend(k);
@@ -306,7 +355,7 @@ export const captainWith =
     const homeward =
       k.found !== undefined ||
       k.homebound ||
-      (k.called.includes('gomera') && daysLeft(k) < habits.turnBack && !nearly(k) && !k.ashore);
+      (k.called.includes(lastCall(k)) && daysLeft(k) < habits.turnBack && !nearly(k) && !k.ashore);
     if (k.ashore === 'new') return restock(k, habits);
     if (k.ashore) {
       const wants = hiring(k, habits) ?? shopping(k, habits);
@@ -320,19 +369,32 @@ export const captainWith =
       const { shore, town } = k.sight;
       if (shore === 'home' && homeward) return { type: 'land', why: 'We are home' };
       if (shore === 'new' && !k.found) return { type: 'land', why: 'Water, food and a look at the place' };
-      if (town === 'gomera' && !k.called.includes('gomera'))
+      if (town === lastCall(k) && !k.called.includes(town))
         return { type: 'land', why: 'The last harbour we know of' };
-      if (town && town !== 'palos' && homeward && k.money > 5 && daysLeft(k) < 20 && k.called.at(-1) !== town)
+      if (
+        town &&
+        town !== portOf(k) &&
+        homeward &&
+        k.money > 5 &&
+        daysLeft(k) < 20 &&
+        k.called.at(-1) !== town
+      )
         return { type: 'land', why: 'Stores are low' };
     }
-    const canvas = habits.mindsWeather && k.wind.kind === 'storm' ? 'easy' : 'plain';
+    const icy = k.reckoning.at[0] > 42 && k.company.some(({ kind }) => kind === 'ice');
+    const canvas = habits.mindsWeather && (k.wind.kind === 'storm' || icy) ? 'easy' : 'plain';
     if (canvas !== k.canvas)
       return {
         type: 'setCanvas',
         canvas,
-        why: canvas === 'easy' ? 'Too much sail in a storm breaks ships' : 'The weather has eased',
+        why:
+          canvas === 'plain'
+            ? 'The weather has eased'
+            : icy
+              ? 'Slowly, with ice about'
+              : 'Too much sail in a storm breaks ships',
       };
-    const homeDays = milesBetween(k.reckoning.at, PLACES.palos.at) / 75;
+    const homeDays = milesBetween(k.reckoning.at, PLACES[portOf(k)].at) / 75;
     const ration =
       homeward && daysLeft(k) < homeDays * 0.8
         ? 'half'

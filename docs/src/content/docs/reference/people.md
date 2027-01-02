@@ -27,7 +27,7 @@ matters too. Hunger is worst for those who care most about food, and time away f
 
 ## Friends and grudges
 
-Some of the people at Palos already know each other. Before you hire anyone you can see whose friend they are, and who they
+Some of the people where you set out already know each other. Before you hire anyone you can see whose friend they are, and who they
 are at odds with. Others become friends or fall out at sea, more often badly on short rations or when one of them is proud.
 Being shut up with an enemy slowly wears down trust in you, and having a friend aboard lifts the spirits.
 
@@ -94,7 +94,7 @@ currents without feeling them. If you have been giving out a false count, everyo
 
 ## How automatic voyages end
 
-From `node tools/voyages.ts 1000`:
+From `node tools/voyages.ts 1000`, setting out from Palos. [Bristol](../bristol/#how-automatic-voyages-end) has a table of its own.
 
 | Captain | Get home with news | Turned back | Overthrown | Lost |
 | --- | --- | --- | --- | --- |

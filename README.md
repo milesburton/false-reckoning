@@ -9,7 +9,7 @@ you think you are.
 
 **Status:** all seven stages are built, but it has not been tried on a real phone. Play a whole voyage by hand, or watch an
 automatic captain, on an old chart wrapped round a globe or from beside the ship on a 3D sea. The crew have tempers, wants,
-friends and enemies of their own, and may turn on you. They also work the ship, among icebergs, whales, weed and fog. A chart brought home helps the next voyage, mistakes and all. The weather is real,
+friends and enemies of their own, and may turn on you. They also work the ship, among icebergs, whales, weed and fog. A chart brought home helps the next voyage, mistakes and all. You may set out from Palos, or from Bristol into fog and ice. The weather is real,
 day by day, from a year you are told only at the end. Odds and prices are invented; the docs say which facts have sources. See the
 [roadmap](docs/src/content/docs/reference/roadmap.md).
 

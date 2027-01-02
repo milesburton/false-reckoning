@@ -1,6 +1,7 @@
 import { GOODS } from '../content/goods.ts';
 import { SKILLS, TEMPERS, WANTS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
+import { isPort } from '../content/ports.ts';
 import { SHIPS } from '../content/ships.ts';
 import { SHORES } from '../content/shores.ts';
 import { YEARS } from '../weather-format.ts';
@@ -63,6 +64,7 @@ const isVoyage = (value: unknown): value is Voyage =>
     'lastCard',
   ) &&
   (value.year === undefined || YEARS.some((year) => year === value.year)) &&
+  (value.port === undefined || isPort(value.port)) &&
   isPlace(value.truth) &&
   isPlaces(value.trueTrack) &&
   isPlaces(value.track) &&

@@ -1,6 +1,7 @@
 import { GOODS } from '../content/goods.ts';
 import { SKILLS } from '../content/people.ts';
 import { PLACES } from '../content/places.ts';
+import { portOf } from '../content/ports.ts';
 import { answer, greet } from './cards.ts';
 import { hasSkill, onTheQuay } from './crew.ts';
 import { withLog } from './log.ts';
@@ -182,7 +183,10 @@ export const attempt = (voyage: Voyage, command: Command): Outcome => {
       const afloat: Voyage =
         ashore === 'new'
           ? left
-          : { ...left, sight: { shore: ashore === 'palos' ? 'home' : 'old', bearings: [], town: ashore } };
+          : {
+              ...left,
+              sight: { shore: ashore === portOf(voyage) ? 'home' : 'old', bearings: [], town: ashore },
+            };
       const lastSeen = ashore === 'new' ? {} : { lastSeen: { town: ashore, course, day: voyage.day } };
       return {
         voyage: withLog({ ...afloat, ...lastSeen, course }, `Set sail, steering ${pointOf(course)}`, why),
