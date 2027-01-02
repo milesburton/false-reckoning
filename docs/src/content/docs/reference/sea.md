@@ -5,6 +5,8 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 
 **See from the ship** swaps the chart for the ship herself on a 3D sea. The chart stays in the corner. Click it to go back.
 
+- The game goes to the ship by itself at a landfall and in a storm, and back to the chart afterwards. Go back to the chart
+  yourself and it will not do so again on that voyage.
 - Drag to look round. Scroll or pinch to move closer or further off.
 - Click the sea to steer that way. The strip along the top shows the course, the wind and where land lies.
 

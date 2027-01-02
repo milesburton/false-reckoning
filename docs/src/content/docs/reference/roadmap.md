@@ -22,3 +22,4 @@ Added since:
 - **Real weather**, day by day, from a year the player is told only at the end. Done.
 - **Ten more cards**, and real pay for the crew, from reading the whole journal of 1492. Done.
 - **Real-looking land**: photographed ground, woods and beaches. Done.
+- **Going to the ship by itself** for landfalls and storms. Done.

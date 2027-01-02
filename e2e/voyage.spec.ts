@@ -237,3 +237,13 @@ test('a new voyage sails without the weather, and a saved one waits for it', asy
   await press(page, 'Watch an automatic captain');
   await expect.poll(() => day(page), { timeout: 30_000 }).toBeGreaterThan(2);
 });
+
+test('she is shown for a landfall, and not again once somebody goes back to the chart', async ({ page }) => {
+  await page.goto('./?seed=1&pace=6');
+  await page.locator('[data-does*="watch"]').first().click();
+  await expect(page.locator('body')).toHaveClass(/aboard/, { timeout: 40_000 });
+  await page.locator('#chart').click();
+  await expect(page.locator('body')).not.toHaveClass(/aboard/);
+  await page.waitForTimeout(3000);
+  await expect(page.locator('body')).not.toHaveClass(/aboard/);
+});

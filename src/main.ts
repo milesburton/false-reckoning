@@ -38,6 +38,7 @@ import {
 import { EASIEST, FULL, paced } from './view/pace.ts';
 import { drawRibbon } from './view/ribbon.ts';
 import { createSea, type Scene, type Sea } from './view/sea.ts';
+import { AT_HOME, chosen, visited } from './view/visit.ts';
 import { fetchWeather } from './weather.ts';
 
 const find = <T extends Element>(selector: string): T => {
@@ -98,6 +99,7 @@ const page = {
   seaIdle: 0,
   seaRoom: { left: 0, top: 0, width: 0, height: 0 },
   atlas: kept as Atlas,
+  visit: AT_HOME,
   voyage: saved ?? unrecorded(createVoyage(nextSeed, false, chartsFrom(kept))),
   started: saved !== undefined,
   running: false,
@@ -190,6 +192,7 @@ const begin = async (auto: boolean): Promise<void> => {
   );
   nextSeed = freshSeed();
   page.fetching = false;
+  if (page.visit.why) page.aboard = false;
   change(ready);
   Object.assign(page, {
     started: true,
@@ -203,16 +206,39 @@ const begin = async (auto: boolean): Promise<void> => {
     told: 0,
     share: 0,
     satellite: true,
+    visit: AT_HOME,
   });
 };
 /** The sea is got ready when it is first looked at. */
 const water = { sea: undefined as Sea | undefined, failed: false };
 const isAboard = (): boolean => page.aboard && page.started && !page.voyage.ended && !water.failed;
-const goAboard = (aboard: boolean): void => {
+const showShip = (aboard: boolean): void => {
   page.aboard = aboard;
-  saves.saveAboard(aboard);
   page.dirty = true;
   page.camera = undefined;
+};
+const goAboard = (aboard: boolean): void => {
+  if (aboard) page.visit = chosen(page.visit);
+  saves.saveAboard(aboard);
+  showShip(aboard);
+};
+/** Shows the ship for a landfall or a storm, and then the chart again. */
+const visit = (seconds: number): void => {
+  const { voyage, started } = page;
+  if (!started || voyage.ended || water.failed) return;
+  const before = page.visit;
+  page.visit = visited(
+    before,
+    {
+      land: voyage.sight !== undefined || voyage.ashore !== undefined,
+      storm: known(voyage).wind.kind === 'storm',
+      aboard: page.aboard,
+      day: DAY / page.speed,
+    },
+    seconds,
+  );
+  if (page.visit.why && !before.why) showShip(true);
+  if (before.why && !page.visit.why && page.aboard) showShip(false);
 };
 let pieces = 0;
 const relief = createRelief(() => {
@@ -247,6 +273,7 @@ const watching = (): Eye => {
 const eyeNow = (): Eye => page.eyeing ?? page.eye ?? watching();
 const gaze = (eye: Eye): void => {
   if (!page.eyeing) page.dirty = true;
+  page.visit = chosen(page.visit);
   page.eyeing = settled(eye);
   page.moved = true;
 };
@@ -724,6 +751,7 @@ const tick = (now: number): void => {
       nextDay();
     }
   }
+  visit(seconds);
   if (page.dirty) {
     page.dirty = false;
     page.moved = true;
