@@ -16,7 +16,7 @@ export interface Berg {
 export const berg = (seed: number, size: number): Berg => {
   const roll = (n: number) => noise(seed + 3, n * 9.7, 0.5);
   const sort = seed % 3;
-  const high = mix(9, 46, size);
+  const high = mix(14, 62, size);
   const round = high * ([1.9, 1.15, 1.35][sort] as number) * (0.85 + 0.4 * roll(1));
   const long = 1 + 0.55 * roll(2);
   const tilt = (roll(3) - 0.5) * 0.3;

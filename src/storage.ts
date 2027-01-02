@@ -29,8 +29,8 @@ export const createSaves = (store: () => Store) => {
     load: (): Voyage | undefined => deserialise(read(VOYAGE)),
     save: (voyage: Voyage): boolean => write(VOYAGE, serialise(voyage)),
     loadAtlas: (): Atlas | undefined => deserialiseAtlas(read(ATLAS)),
-    /** Whether the view from the ship was the last one looked at. */
-    aboard: (): boolean => read(ABOARD) === 'yes',
+    /** The view from the ship comes first, unless the chart was the last one looked at. */
+    aboard: (): boolean => read(ABOARD) !== 'no',
     saveAboard: (aboard: boolean): boolean => write(ABOARD, aboard ? 'yes' : 'no'),
     /** Whether the player wants the sea to move. Undefined until they say, and then it follows the device. */
     moving: (): boolean | undefined => ({ yes: true, no: false })[read(MOVING)],

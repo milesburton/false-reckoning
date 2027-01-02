@@ -5,7 +5,9 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 
 **See from the ship** swaps the chart for the ship herself on a 3D sea. The chart stays in the corner. Click it to go back.
 
-- The game goes to the ship by itself at a landfall and in a storm, and back to the chart afterwards. Go back to the chart
+- A voyage starts on the ship. A day lasts two and a half times as long there as on the chart, four times as long with ice, a ship or whales in
+  sight, and five times as long with land in sight. The view turns towards them until you look round for yourself.
+- From the chart, the game goes to the ship by itself at a landfall and in a storm, and back to the chart afterwards. Go back to the chart
   yourself and it will not do so again on that voyage.
 - Drag to look round. Scroll or pinch to move closer or further off, near enough to watch the crew at work.
 - **Hold still** stops all movement, and **Set the sea moving** starts it. Until you choose, the game does what your device asks for:
@@ -21,7 +23,7 @@ description: What the 3D sea shows, where it comes from, and what is made up.
 | Where there are woods, grass or bare ground | Worked out from that colour |
 | Sand, grass, stones and cliffs close to | Photographs of real ground |
 | Grain of the wood and weave of the sails | Photographs of wood and sacking |
-| Height, length and direction of the waves, and how much of the sea is white | The day's recorded wind, by [the formulas below](#the-sea) |
+| Direction of the waves, and which days are rougher | The day's recorded wind, by [the formulas below](#the-sea) |
 | Set of the sails, flag | The day's recorded wind |
 | How she rolls, pitches and leans | The size and shape of her hull, by [the sums below](#how-she-floats) |
 | The sky | Photographs of twelve real skies, chosen by the day's recorded cloud and storms |
@@ -45,6 +47,10 @@ description: What the 3D sea shows, where it comes from, and what is made up.
   every three seconds could not be watched. It does not show the time, the season or how far north you are.
 - **Which clouds.** They are real clouds, but photographed over land in our own time.
 - **Height of the swell.** It is 0.38 of the height the sea would have under that distant wind. Nobody recorded swell for the game.
+- **How rough it looks.** The waves are much higher and steeper than that day's average wind would raise. Drawn truly, half of all days
+  had waves under 1 m, and the sea looked flat.
+- **Icebergs on the way home.** Strays have drifted to about 31° north, but very rarely. In the game most ships coming home
+  at 31 to 54° north meet one, in any month.
 - **Each iceberg, whale, ship and bird.** Chance decides, by place and season. They change nothing in the voyage.
 - **What the crew are doing.** They steer, keep watch, haul on ropes, walk about and scrub the deck, whatever the panel says of them.
 - **Gusts, banks of fog and passing showers** within a day.
@@ -66,6 +72,8 @@ The wind is measured in metres a second, 10 m above the water. *u* is the wind a
   [a later paper](https://arxiv.org/pdf/2010.11890). That paper's other pair, for a shorter stretch of water, holds down the sea
   in the strongest winds. The game allows 500 km, which is a guess.
 - The third is by Monahan and O'Muircheartaigh, as [NASA uses it](https://oceancolor.gsfc.nasa.gov/data/reprocessing/r2009/whitecap).
+- The *u* used for the waves is 4.5 + 1.15 times the day's wind, and the wind's own waves are 2.3 times shorter than the formulas give, as in a young,
+  steep sea. An anchorage uses the day's wind as it is.
 - So 5 metres a second raises waves of about 0.6 m, 10 raises 2.5 m, and 16 raises about 6 m.
 - Each sea is ten waves that share out its energy as Pierson and Moskowitz found, and two of swell. Each moves at the speed its length gives it in
   deep water.
@@ -85,7 +93,7 @@ glitters on it, is averaged over the slopes too small to see, as in Bruneton, Ne
 
 - The ice was counted in the twentieth century. Nobody counted it in the 1490s, when it may have been different.
 - How often a whale, a ship or a bird comes by is a guess.
-- The shapes of icebergs are made up: flat-topped, blocky or worn to peaks, 9 to 46 m high.
+- The shapes of icebergs are made up: flat-topped, blocky or worn to peaks, 14 to 62 m high.
 
 ### How far the lookout sees
 
@@ -101,7 +109,8 @@ Each ship is a weight on springs, and the springs are the water.
 - Her weight, stiffness and time to roll come from her length, width and depth in `src/view/builds.ts`. The time to roll uses the
   [usual formula](https://en.wikipedia.org/wiki/Metacentric_height#GM_and_rolling_period).
 - The wide-bodied nao takes nearly 8 seconds to roll, and the others about 5.
-- With the sea on her side she usually rolls 5 to 9 degrees each way in a fresh wind. In a gale the nao can reach 24, and the others 13 to 15.
+- With the sea on her side she usually rolls about 11 degrees each way in a fresh wind, and can reach 24 in a gale. The further she
+  rolls, the harder the water holds her back.
 - Waves much shorter than she is hardly move her. Waves that keep time with her roll make it grow.
 - The wind leans her over by the area and height of her sails. Crews take in sail as it gets up.
 - Eating the stores leaves her a little less steady.

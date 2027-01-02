@@ -38,7 +38,7 @@ import {
 import { type Mesh, PLANKS, STRIDE, workshop } from './shape.ts';
 import { coverOf, plainSky, SKIES, SKY_HIGH, SKY_WIDE, type SkyName, skyFor } from './skies.ts';
 import { drawTrees, TREE, treesOn } from './trees.ts';
-import { rarely, rolled, seaAt, seaFor, unevenness, wavesFor, whiteFor } from './waves.ts';
+import { livelier, rarely, rolled, STEEP, seaAt, seaFor, unevenness, wavesFor, whiteFor } from './waves.ts';
 
 /** All that the picture from the ship is made from. It holds no places, only directions. */
 export interface Scene {
@@ -650,13 +650,19 @@ export const createSea = (canvas: HTMLCanvasElement, arrived: () => void): Sea =
       const swell = swung(now?.swell ?? sent.from, sent.from, share);
       const coming = KEEPS * seaFor(sent.metres).height * (rig.anchored ? SHELTER : 1);
       const rolling = nearer(now?.rolling ?? coming, coming, share);
-      const waves = wavesFor(swung(now?.from ?? wind.from, wind.from, share), metres, {
-        from: swell,
-        height: rolling,
-        seconds: seaFor(sent.metres).period * 1.12,
-      }).map((wave) => ({ ...wave, height: wave.height * (1 + 0.16 * wander(time, 31, 1)) }));
+      const raised = rig.anchored ? metres : livelier(metres);
+      const waves = wavesFor(
+        swung(now?.from ?? wind.from, wind.from, share),
+        raised,
+        {
+          from: swell,
+          height: rolling,
+          seconds: seaFor(sent.metres).period * 1.12,
+        },
+        STEEP,
+      ).map((wave) => ({ ...wave, height: wave.height * (1 + 0.16 * wander(time, 31, 1)) }));
       // Gusts and lulls are felt in the small waves first.
-      const gust = metres * (1 + 0.2 * wander(time, 13, 2));
+      const gust = raised * (1 + 0.2 * wander(time, 13, 2));
       const facing = swung(now?.course ?? course, course, share);
       const speed = 5.5 * pace;
       const going: readonly [number, number] = [

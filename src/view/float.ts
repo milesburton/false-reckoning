@@ -127,7 +127,9 @@ export const ridden = (hull: Hull, before: Ride, push: Pose, seconds: number): R
     const w = (2 * Math.PI) / period[part];
     let [at, speed] = [before[part], before.speeds[part]];
     for (let i = 0; i < steps; i++) {
-      speed += (w * w * (push[part] - at) - 2 * DAMP[part] * w * speed) * dt;
+      // The further she rolls, the more water her sides and keel drag with them.
+      const drag = DAMP[part] + (part === 'roll' ? 1.5 * Math.abs(at) : 0);
+      speed += (w * w * (push[part] - at) - 2 * drag * w * speed) * dt;
       at += speed * dt;
     }
     return [at, speed] as const;

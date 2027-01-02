@@ -27,6 +27,10 @@ export const seaFor = (metres: number): { readonly height: number; readonly peri
     period: (u / GRAVITY) * Math.min(8.134, 0.286 * Math.cbrt(reach)),
   };
 };
+/** The wind that the sea is drawn for. A day's average is calmer than its best hours, and a true light sea looks flat: see the docs. */
+export const livelier = (metres: number): number => 4.5 + 1.15 * metres;
+/** How many times shorter than full grown the drawn waves are. A young sea is steep, and looks far rougher. */
+export const STEEP = 2.3;
 /** The share of the sea that is white with breaking waves. */
 export const whiteFor = (metres: number): number => Math.min(0.4, 2.95e-6 * metres ** 3.52);
 
@@ -59,12 +63,12 @@ const wayFrom = (from: number, aside: number): readonly [number, number] => {
 };
 
 /** The sea raised by a wind of so many metres a second, over a swell from somewhere else. */
-export const wavesFor = (from: number, metres: number, swell: Swell): readonly Wave[] => {
+export const wavesFor = (from: number, metres: number, swell: Swell, steep = 1): readonly Wave[] => {
   const { height, period } = seaFor(metres);
   return [
     ...QUICK.map(({ to, mid, aside }, i) => ({
       way: wayFrom(from, aside),
-      length: lengthOf(period / mid),
+      length: lengthOf(period / mid) / steep,
       height: (height / 4) * Math.sqrt(2 * (slower(to) - slower(QUICK[i - 1]?.to ?? 0))),
     })),
     ...ROLLERS.map(({ quick, aside, share }) => ({

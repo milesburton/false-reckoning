@@ -154,7 +154,7 @@ export const gathered = (meeting: Meeting, around: Around): Gathering => {
       for (let i = 0; i < one.many + 2; i++) {
         // The last two are small pieces that have fallen off the first.
         const small = i >= one.many;
-        const size = small ? 0 : roll(i * 3) ** 1.4;
+        const size = small ? 0 : roll(i * 3) ** 0.8;
         const spread = small ? 130 + 60 * i : 500 + 900 * i;
         const way = i === 0 ? 0 : roll(i * 3 + 1) * 360 * RAD;
         const [east, south, here] = placed(

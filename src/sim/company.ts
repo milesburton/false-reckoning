@@ -40,7 +40,13 @@ export const iceAt = ([lat, lon]: Place, month: number): number => {
   const stream = smoothstep(-62, -57, lon) * (1 - smoothstep(-46, -41, lon));
   const banks = smoothstep(41.5, 47, lat) * (1 - smoothstep(51, 55, lat)) * stream * south;
   const north = smoothstep(51, 57, lat) * smoothstep(-66, -60, lon) * (1 - smoothstep(-42, -36, lon));
-  return Math.min(0.85, banks * 0.8 + north * (0.3 + 0.55 * south));
+  // Strays have been met as far south as 31 degrees. They are far commoner here than they were: see the docs.
+  const strays =
+    smoothstep(31, 37, lat) *
+    (1 - smoothstep(50, 54, lat)) *
+    smoothstep(-70, -62, lon) *
+    (1 - smoothstep(-32, -22, lon));
+  return Math.min(0.85, Math.max(strays * (0.22 + 0.2 * south), banks * 0.8 + north * (0.3 + 0.55 * south)));
 };
 /** How thick the floating weed is in the Sargasso Sea, from 0 to 1. */
 export const weedAt = ([lat, lon]: Place): number =>
@@ -94,7 +100,9 @@ export const companyOf = ({
         seed: Math.floor(roll(2) * 1e6),
         // Most are ahead, since things astern have been passed.
         bearing: (course + (roll(3) - 0.5) * 200 + 360) % 360,
-        miles: { ice: 0.25, ship: 0.15, whales: 0.05, dolphins: 0, birds: 0, weed: 0 }[kind] + roll(4) ** 2,
+        miles:
+          { ice: 0.16, ship: 0.1, whales: 0.04, dolphins: 0, birds: 0, weed: 0 }[kind] +
+          { ice: 0.35, ship: 0.4, whales: 0.08, dolphins: 0, birds: 0, weed: 0 }[kind] * roll(4) ** 2,
         heading: Math.floor(roll(5) * 360),
         many: kind === 'birds' && land.miles > 100 ? Math.min(3, many) : many,
       },

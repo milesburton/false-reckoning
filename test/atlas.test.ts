@@ -116,6 +116,9 @@ describe('the saved atlas', () => {
     expect(saves.loadAtlas()).toBeUndefined();
     expect(saves.saveAtlas(atlas)).toBe(true);
     expect(saves.loadAtlas()).toEqual(atlas);
+    expect(saves.aboard()).toBe(true);
+    saves.saveAboard(false);
+    expect(saves.aboard()).toBe(false);
     // Until the player says, the device decides whether the sea moves.
     expect(saves.moving()).toBeUndefined();
     for (const moving of [true, false]) {

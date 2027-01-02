@@ -18,7 +18,9 @@ const share = (truth: Place, kind: string, leaves?: number) =>
 describe('what there is to see on the water', () => {
   it('has ice off Newfoundland in spring, and none in the tropics', () => {
     expect(iceAt(BANKS, 3)).toBeGreaterThan(0.4);
-    expect(iceAt(BANKS, 9)).toBeLessThan(0.05);
+    expect(iceAt(BANKS, 9)).toBeLessThan(iceAt(BANKS, 3) / 2);
+    // A stray or two on the way home.
+    expect(iceAt([38, -45], 7)).toBeGreaterThan(0.15);
     expect(iceAt([20, -50], 3)).toBe(0);
     expect(share(SARGASSO, 'ice')).toBe(0);
   });

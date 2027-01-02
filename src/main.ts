@@ -86,7 +86,7 @@ let nextSeed = freshSeed();
 const kept = (asked ? undefined : saves.loadAtlas()) ?? EMPTY;
 
 /** Where somebody stands to look at the ship, until they choose for themselves: behind her, to one side. */
-const ASTERN: Eye = { facing: 0, down: -4, away: 44 };
+const ASTERN: Eye = { facing: 0, down: -6, away: 42 };
 const page = {
   /** Looking from the ship and not at the chart. */
   aboard: !asked && saves.aboard(),
@@ -251,6 +251,16 @@ const relief = createRelief(() => {
   pieces++;
   page.moved = true;
 });
+/** Something worth turning to look at, the rarest first. */
+const striking = () =>
+  (['ice', 'ship', 'whales'] as const).flatMap((kind) =>
+    known(page.voyage).company.filter((seen) => seen.kind === kind),
+  )[0];
+/** Seconds that a day lasts. Days go by more slowly from the ship, and more slowly still when there is something to see. */
+const dayLong = (): number => {
+  if (!isAboard() || page.voyage.ashore) return DAY;
+  return DAY * (page.voyage.sight ? 5 : striking() ? 4 : 2.5);
+};
 /** Slow to work out, so it is kept until the day changes or more land arrives. */
 let lookout: { readonly key: string; readonly seen: Outlook | 'waiting' | undefined } = {
   key: '',
@@ -274,6 +284,12 @@ const watching = (): Eye => {
   const land = lookout.seen;
   if (land && land !== 'waiting' && Number.isFinite(land.nearest.miles))
     return { ...ASTERN, facing: land.nearest.bearing };
+  const sight = striking();
+  // To one side of the ship, or she would hide it.
+  if (sight) {
+    const aside = turn(sight.bearing - voyage.course + 180) >= 180 ? -15 : 15;
+    return { ...ASTERN, facing: turn(sight.bearing + aside) };
+  }
   const low = known(voyage).wind.kind === 'storm' ? { away: 40 } : {};
   // From whichever side of the wake has the sun more behind the eye.
   const sun = sunFor(known(voyage));
@@ -766,8 +782,8 @@ const tick = (now: number): void => {
     if (page.over > REST) begin(true);
   } else if (page.running && page.started && (!voyage.ashore || voyage.auto) && (!page.news || voyage.auto)) {
     page.clock += seconds * page.speed;
-    for (let i = 0; i < 20 && page.clock >= DAY && page.running; i++) {
-      page.clock -= DAY;
+    for (let i = 0; i < 20 && page.clock >= dayLong() && page.running; i++) {
+      page.clock -= dayLong();
       nextDay();
     }
   }
